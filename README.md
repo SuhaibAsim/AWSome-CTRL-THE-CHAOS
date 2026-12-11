@@ -1,0 +1,154 @@
+# Mohalla Run 🛵
+
+**A Pakistani kiryana shop takes grocery orders over WhatsApp, combines nearby orders into one delivery
+run for a local rider, and records owner-approved udhaar.**
+
+Hackathon MVP for *Karobar, Redefined*. Tracks: **01 Orders & Operations** and **02 Customers**.
+
+> ⚠️ **All data is synthetic.** The shop, mohalla, customers, riders, phone-free customer IDs and prices
+> are invented and labelled as such (see `sample_data/`). No real person's information is used.
+
+---
+
+## Run it (one command)
+
+```bash
+python run.py            # Windows: py run.py
+```
+
+Then open **http://localhost:8000**. You need Python 3.9 or newer and nothing else: no `pip install`,
+no database server, no build step. Data persists in `data/mohalla_run.db` (git-ignored).
+
+| Option | What it does |
+|--------|--------------|
+| `python run.py --reset` | start again from the synthetic seed (also a **Reset demo data** button in the footer) |
+| `python run.py --host 0.0.0.0` | lets a phone on the same Wi-Fi open the rider view at `http://<laptop-ip>:8000/#rider` |
+| `python run.py --port 9000` | use another port |
+
+Optional settings (AI parser, S3, WhatsApp modes) go in a local `.env`; copy `.env.example`. The demo
+needs none of them.
+
+## The acceptance demo (about 2 minutes)
+
+1. **Inbox**: type, or tap the first example: `2 kilo atta aur 1 litre doodh, Gali 4, shaam 6 baje, kal pay karunga.`
+   The right panel shows a reviewable order priced from the catalog: Atta 2 kg × Rs 140 = **Rs 280**,
+   Doodh 1 litre × Rs 220 = **Rs 220**, items **Rs 500**, Gali 4 → Zone A, today 6–7 PM, and
+   **udhaar requested**. "kal pay karunga" is read as *pay tomorrow*, not *deliver tomorrow*. The
+   Urdu-script and English versions of the same message parse the same way.
+2. **Shop queue**: the reply offering **1 · Private (Rs 150)** or **2 · Shared slot** is a draft.
+   **Approve & send** it; nothing reaches a customer without a person approving it.
+3. **Inbox**: tap **2 · Shared slot**.
+4. **Shop queue**: **Approve udhaar** (credit is never automatic), then **Confirm order**, then
+   **+ Add 2 seeded neighbors (demo)**. Two synthetic neighbor messages go through the same intake function
+   for the same zone and slot.
+5. **Delivery runs**: separate trips 3 × Rs 150 = **Rs 450**; shared run Rs 120 + Rs 30 × 3 = Rs 210,
+   which is **Rs 70 per household**; total savings **Rs 240** (labelled sample pricing rule).
+   Pick a rider, then **Approve run & assign rider**. The manifest reference
+   `local://manifests/run-00001.json` appears; **Open manifest** reopens it.
+6. **Rider run** (try it on a phone): three stops sorted by gali. The judge's stop says *No cash to collect*,
+   and there is no credit information anywhere. **Mark delivered**.
+7. **Khata**: exactly **one udhaar entry, Rs 570** (items Rs 500 + shared delivery Rs 70). Record a
+   partial repayment of Rs 200, and the running balance drops to **Rs 370**.
+8. **No duplicates**: in the Inbox, **Replay last message (same message ID)** shows *Duplicate – ignored*.
+   On the rider screen, tapping *delivered* again shows *Already delivered – no duplicate charge*.
+   The khata still has one sale entry.
+
+| Inbox → parsed order | Shop queue → fee comparison | Rider (mobile) | Khata |
+|---|---|---|---|
+| ![inbox](docs/screenshots/1-inbox-parsed-order.png) | ![shop](docs/screenshots/2-shop-queue-fee-comparison.png) | ![rider](docs/screenshots/3-rider-run-mobile.png) | ![khata](docs/screenshots/4-khata-ledger.png) |
+
+## How it works
+
+```
+WhatsApp (Codex) ─┐
+Demo inbox ───────┴─▶ intake_message(message_id, customer_id, text)   idempotent on message_id
+                         │  parser: AI if configured → deterministic fallback (EN / Roman Urdu / Urdu)
+                         ▼
+                    order: catalog SKUs, quantities, area→zone, 1-hour slot, payment, delivery choice
+                    prices/stock/totals computed in code · clarifications for missing/ambiguous fields
+                         │  every reply = DRAFT → human approves (outbound.py)
+                         ▼
+   shopkeeper: approve udhaar? → confirm (reserves stock) → run proposals (confirmed + unassigned,
+   same zone + same slot) → approve run + rider → ManifestPublisher.publish() → manifest_ref
+                         ▼
+   rider: stop list → delivered (idempotent) → udhaar posted ONCE to the ledger (unique key per order)
+```
+
+| Module | Responsibility |
+|--------|----------------|
+| `mohalla_run/intake.py` | **Intake contract**: one entry point for every inbound message |
+| `mohalla_run/parser.py` | deterministic parser for the demo catalog (English, Roman Urdu, Urdu script) |
+| `mohalla_run/ai_parser.py` | optional AI parser (Anthropic or OpenAI-compatible), validated against the catalog |
+| `mohalla_run/orders.py` | pricing from catalog data, clarifications, reply merging, credit decision, confirm/cancel |
+| `mohalla_run/pricing.py` | labelled sample delivery pricing rule |
+| `mohalla_run/runs.py` | zone + slot grouping, run approval, rider-safe stops, delivery |
+| `mohalla_run/manifest.py` | **Manifest publisher contract**: local mode and S3 stub |
+| `mohalla_run/outbound.py` | **Outbound drafts contract**: human approval before any customer message |
+| `mohalla_run/ledger.py` | append-only udhaar ledger, partial repayments, running balance |
+| `mohalla_run/views.py` | role-scoped read models (shop, customer thread, rider): the privacy boundary |
+| `mohalla_run/server.py` | stdlib HTTP API and static web app |
+| `static/` | single-page UI: Inbox, Shop queue, Rider run, Khata (mobile-friendly, no build step) |
+| `sample_data/` | **synthetic** catalog (17 SKUs, PKR prices, stock), zones, customers, riders, pricing rule |
+
+## Integration points (for the Codex WhatsApp + S3 branch)
+
+Full details, payloads and the manifest schema are in **[docs/CONTRACTS.md](docs/CONTRACTS.md)**.
+
+* **Intake**: the WhatsApp webhook calls `intake_message(store, wamid, wa_id, text_body)` or
+  `POST /api/intake`. Duplicate `message_id`s are no-ops, so webhook retries are safe.
+* **Outbound**: with `OUTBOUND_MODE=whatsapp`, approved drafts wait at `GET /api/outbound/pending`.
+  The sender delivers them and calls `POST /api/outbound/<id>/sent`.
+* **Manifests**: implement `S3ManifestPublisher.publish()/open()` (private bucket, `s3://` refs) and set
+  `MANIFEST_PUBLISHER=s3`. A publish failure rolls back the run approval. **S3 is the single planned AWS
+  service.**
+
+## Status: tested vs demo-only vs awaiting integration
+
+| Path | Status |
+|------|--------|
+| Intake contract, duplicate-safe `message_id` | ✅ Tested (unit + HTTP) |
+| Deterministic parser: English, Roman Urdu, Urdu script; units (kg, gram, pao, litre, dozen, pieces); number words; "kal pay karunga" vs "kal shaam"; ambiguous "daal"; unknown items | ✅ Tested |
+| Clarifications for missing or ambiguous items, quantity, area, time, payment; stock and zone checks | ✅ Tested |
+| Catalog pricing, stock reservation on confirm, restore on cancel | ✅ Tested |
+| Private vs shared fee comparison, zone + slot grouping, run approval (idempotent) | ✅ Tested |
+| Explicit udhaar approval; ledger posted once on delivery; partial repayments; running balance | ✅ Tested |
+| Repeated delivery and replayed inbound message are both no-ops | ✅ Tested |
+| Rider view, rider delivery response, manifest and group post contain no credit data | ✅ Tested |
+| Outbound drafts: approve / edit / discard / supersede; `whatsapp` mode pending → sent | ✅ Tested |
+| Local manifest publish + reopen | ✅ Tested (**demo mode**) |
+| Web UI end to end (headless Chromium click-through, no console errors) | ✅ Checked, not in the unit suite |
+| AI parser | ⚙️ Implemented; response handling tested with a mocked provider; **live call untested** (needs credentials) |
+| Demo inbox, "Add 2 seeded neighbors", "Reset demo data", group-post copy to clipboard | 🎭 **Demo-only** |
+| WhatsApp Cloud API webhook and sender | ⏳ **Awaiting integration** (Codex branch) |
+| S3 manifest storage (`S3ManifestPublisher`) | ⏳ **Awaiting integration** (Codex branch; stub raises a clear error) |
+| Voice notes, Punjabi, Pashto | ❌ Not started (deferred until the core loop is solid) |
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+31 tests: the parser in all three scripts, the full acceptance demo at the service layer and again over
+real HTTP, idempotency (replayed message, repeated delivery, double run approval, double repayment,
+double neighbor seeding), privacy checks on rider and group views, and the S3, WhatsApp and AI
+integration seams.
+
+## Responsible design
+
+* **A person approves every risky step**: each outbound customer message (draft → approve), every
+  udhaar request (explicit approve/decline), order confirmation, and each delivery run.
+* **Credit stays private.** The ledger is staff-only. Rider screens, rider API responses, manifests and
+  mohalla-group posts never contain credit status, balances or payment preference. An udhaar stop just
+  says *No cash to collect*.
+* **Money is computed, never parsed.** Prices, stock and totals come from catalog data in code. The AI
+  parser only proposes SKUs, and each one is validated.
+* **Idempotent by construction**: unique `message_id`, a unique ledger key per delivered order, and
+  idempotency keys for repayments.
+* **Synthetic, labelled data** throughout. Customer IDs are labels, not phone numbers.
+
+## Known limits
+
+* No authentication. The four screens are role views, not access control.
+* Grouping is zone + 1-hour slot only (no route optimisation). Slots run 10 AM–9 PM, Pakistan time.
+* The delivery pricing is an illustrative sample rule (`sample_data/shop.json`).

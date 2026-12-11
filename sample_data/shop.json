@@ -1,0 +1,25 @@
+{
+  "_label": "SYNTHETIC SAMPLE DATA - a fictional shop and mohalla used only for the demo.",
+  "shop_name": "Gulshan General Store (fictional)",
+  "mohalla": "Gulshan Colony (fictional)",
+  "first_slot_hour": 10,
+  "last_slot_hour": 20,
+  "slot_minutes": 60,
+  "pricing_rule": {
+    "_label": "SAMPLE PRICING RULE - illustrative numbers for the demo, not a real tariff.",
+    "private_trip_fee_pkr": 150,
+    "shared_run_base_pkr": 120,
+    "shared_per_stop_pkr": 30,
+    "round_up_to_pkr": 10
+  },
+  "zones": [
+    {"zone_id": "A", "name": "Zone A - Gali 1-6", "galis": [1, 2, 3, 4, 5, 6], "landmarks": []},
+    {"zone_id": "B", "name": "Zone B - Gali 7-12", "galis": [7, 8, 9, 10, 11, 12], "landmarks": []},
+    {"zone_id": "C", "name": "Zone C - Masjid Road, Main Bazaar, School Road", "galis": [],
+     "landmarks": [
+       {"canonical": "Masjid Road", "aliases": ["masjid road", "mosque road", "masjid wali sarak", "masjid wali gali", "مسجد روڈ"]},
+       {"canonical": "Main Bazaar", "aliases": ["main bazaar", "main bazar", "bazaar", "bazar", "مین بازار", "بازار"]},
+       {"canonical": "School Road", "aliases": ["school road", "school wali sarak", "سکول روڈ", "اسکول روڈ"]}
+     ]}
+  ]
+}

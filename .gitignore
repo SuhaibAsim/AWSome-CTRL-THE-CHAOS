@@ -1,0 +1,18 @@
+# local demo state (recreated on start)
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# secrets - never commit
+.env
+.env.*
+!.env.example
+
+# python / os
+__pycache__/
+*.pyc
+.venv/
+venv/
+.DS_Store
+Thumbs.db

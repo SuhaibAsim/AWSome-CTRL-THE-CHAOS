@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f6b55">
+  <title>Mohalla Run - kiryana orders, shared delivery runs, approved udhaar</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛵</text></svg>">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">🛵</div>
+      <div>
+        <h1>Mohalla Run</h1>
+        <p id="shopline">WhatsApp orders → shared delivery runs → owner-approved udhaar</p>
+      </div>
+      <span class="badge synthetic" title="Every shop, customer, rider and price here is invented">Demo · synthetic data</span>
+    </div>
+    <nav class="tabs" aria-label="Screens">
+      <a href="#inbox" data-tab="inbox">💬 Inbox</a>
+      <a href="#shop" data-tab="shop">🏪 Shop<span class="long"> queue</span> <span id="draft-count" class="count" hidden></span></a>
+      <a href="#rider" data-tab="rider">🛵 Rider<span class="long"> run</span></a>
+      <a href="#khata" data-tab="khata">📒 Khata</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- INBOX -->
+    <section id="tab-inbox" class="tab" hidden>
+      <div class="inbox-grid">
+        <div class="phone">
+          <div class="phone-head">
+            <div class="avatar" aria-hidden="true">🏪</div>
+            <div class="phone-title">
+              <strong id="inbox-shopname">Shop</strong>
+              <small>WhatsApp demo inbox · uses the same intake function as the real webhook</small>
+            </div>
+          </div>
+          <div class="phone-controls">
+            <label>Chatting as
+              <select id="customer-select" aria-label="Customer"></select>
+            </label>
+            <button id="new-customer" class="ghost small" type="button">+ New customer</button>
+          </div>
+          <div id="thread" class="thread" aria-live="polite"></div>
+          <div id="quick-replies" class="quick"></div>
+          <form id="composer" class="composer">
+            <textarea id="msg" rows="2" dir="auto" placeholder="Type an order in English, Roman Urdu or Urdu…" aria-label="Message"></textarea>
+            <button type="submit" class="send" aria-label="Send">➤</button>
+          </form>
+          <div class="phone-foot">
+            <div class="examples" id="examples"></div>
+            <button id="replay" class="ghost small" type="button" disabled title="Re-send the last message with the same message ID">↻ Replay last message (same message ID)</button>
+          </div>
+        </div>
+        <div class="result">
+          <div class="result-head">
+            <h2>What the shop sees</h2>
+            <small>Parsed by the intake function · prices from the catalog, not the message</small>
+          </div>
+          <div id="intake-meta"></div>
+          <div id="intake-result"><div class="empty">Send a message to see the parsed order.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SHOP QUEUE -->
+    <section id="tab-shop" class="tab" hidden>
+      <div class="shop-grid">
+        <div class="col">
+          <div class="section-head">
+            <h2>Messages awaiting approval</h2>
+            <span class="hint">Nothing reaches a customer until a person approves it.</span>
+          </div>
+          <div id="drafts"></div>
+          <div class="section-head">
+            <h2>Orders</h2>
+          </div>
+          <div id="orders"></div>
+        </div>
+        <div class="col">
+          <div class="section-head">
+            <h2>Delivery runs</h2>
+            <span class="hint">Confirmed, unassigned shared orders grouped by zone + 1-hour slot.</span>
+          </div>
+          <div id="proposals"></div>
+          <div class="section-head"><h3>Approved runs</h3></div>
+          <div id="runs"></div>
+          <div class="section-head"><h3>Activity</h3></div>
+          <ol id="events" class="events"></ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIDER -->
+    <section id="tab-rider" class="tab" hidden>
+      <div class="rider-wrap">
+        <div class="rider-head">
+          <label>Rider <select id="rider-select" aria-label="Rider"></select></label>
+          <span class="hint">Stops, items and cash to collect only</span>
+        </div>
+        <div id="rider-runs"></div>
+      </div>
+    </section>
+
+    <!-- KHATA -->
+    <section id="tab-khata" class="tab" hidden>
+      <div class="khata-wrap">
+        <div class="section-head">
+          <h2>Udhaar khata</h2>
+          <span class="badge staff">Staff only · synthetic data</span>
+        </div>
+        <p class="hint">Credit is posted once, on delivery, and only after the shopkeeper approves it. Riders and customer groups never see this screen's data.</p>
+        <div id="khata"></div>
+        <form id="repay-form" class="card repay">
+          <h3>Record a repayment</h3>
+          <div class="form-row">
+            <label>Customer <select id="repay-customer" required></select></label>
+            <label>Amount (PKR) <input id="repay-amount" type="number" min="1" step="1" required inputmode="numeric"></label>
+          </div>
+          <label>Note <input id="repay-note" type="text" maxlength="200" placeholder="e.g. cash at counter"></label>
+          <button type="submit">Record repayment</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span id="modes"></span>
+    <button id="reset" class="ghost small danger" type="button">Reset demo data</button>
+  </footer>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="modal">
+    <div class="modal-head"><strong id="modal-title">Manifest</strong><button id="modal-close" class="ghost small" type="button">Close</button></div>
+    <pre id="modal-body"></pre>
+  </dialog>
+  <script src="/static/app.js"></script>
+</body>
+</html>
