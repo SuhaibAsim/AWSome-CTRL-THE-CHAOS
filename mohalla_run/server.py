@@ -44,6 +44,12 @@ def build_routes(store: Store) -> List[Route]:
             body_get(b, "source"))),
         ("POST", r"/api/payments/claims/(?P<id>[^/]+)/apply", lambda m, q, b: payments.apply_claim(
             store, unquote(m["id"]), body_get(b, "order_id"))),
+        ("GET", r"/api/payments/claims/(?P<id>[^/]+)/image", lambda m, q, b: payments.receipt_image(
+            store, unquote(m["id"]))),
+        ("POST", r"/api/payments/claims/(?P<id>[^/]+)/read", lambda m, q, b: payments.save_receipt_read(
+            store, unquote(m["id"]), body_get(b, "text"))),
+        ("POST", r"/api/payments/claims/(?P<id>[^/]+)/accept-read", lambda m, q, b: payments.accept_receipt_read(
+            store, unquote(m["id"]))),
         ("GET", r"/api/orders/(?P<id>\d+)", lambda m, q, b: _order(store, int(m["id"]))),
         ("POST", r"/api/orders/(?P<id>\d+)/credit", lambda m, q, b: orders.set_credit_decision(
             store, int(m["id"]), body_get(b, "decision", ""))),
@@ -142,6 +148,8 @@ class Handler(BaseHTTPRequestHandler):
                     limit = MAX_PROFILE_BODY if path == "/api/profile" else MAX_BODY
                     body = self._body(limit) if method == "POST" else {}
                     result = fn(match.groupdict(), parse_qs(url.query), body)
+                    if isinstance(result, tuple):
+                        return self._send(200, result[0], result[1])
                     return self._send(200, result)
                 except MohallaError as exc:
                     return self._send(getattr(exc, "status", 400), {"error": str(exc), "type": type(exc).__name__})

@@ -62,3 +62,29 @@ class ReceiptMatchingTests(unittest.TestCase):
         self.assertTrue(claim["screenshot_received"])
         self.assertEqual(claim["reference"], "SAMPLE1234")
         self.assertEqual(claim["status"], "not_found")
+
+    def test_ocr_suggestion_requires_owner_and_independent_evidence(self):
+        order = self.order()
+        payments.receive_claim(self.store, "receipt-ocr", "demo:guest", media_id="1001")
+        fields = payments.save_receipt_read(
+            self.store, "receipt-ocr",
+            "JazzCash\nTransaction ID: SAMPLE1234\nAmount sent: PKR 370.00\nFee: PKR 0.00",
+        )
+        self.assertEqual(fields, {"provider": "jazzcash", "reference": "SAMPLE1234", "amount_paisa": 37000})
+        self.assertEqual(payments.claim_queue(self.store)["claims"][0]["status"], "missing_reference")
+        payments.accept_receipt_read(self.store, "receipt-ocr")
+        self.assertEqual(payments.claim_queue(self.store)["claims"][0]["status"], "not_found")
+        with self.assertRaises(Conflict):
+            payments.apply_claim(self.store, "receipt-ocr", order)
+        payments.record_merchant_payment(self.store, "jazzcash", "SAMPLE1234", "370", "synthetic")
+        payments.apply_claim(self.store, "receipt-ocr", order)
+        with self.assertRaises(Conflict):
+            payments.accept_receipt_read(self.store, "receipt-ocr")
+
+    def test_ocr_leaves_ambiguous_fields_unset(self):
+        result = payments.extract_receipt_fields(
+            "JazzCash to Easypaisa\nTID 11111111\nBank reference 22222222\nAmount PKR 370\nTotal amount PKR 380"
+        )
+        self.assertEqual(result, {"provider": None, "reference": None, "amount_paisa": None})
+        self.assertEqual(payments.extract_receipt_fields("Bank transfer\nRRN: 023456789123")["reference"],
+                         "023456789123")

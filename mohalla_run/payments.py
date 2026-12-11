@@ -6,7 +6,7 @@ import uuid
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
-from . import outbound, reply_language
+from . import outbound, receipt_images, reply_language
 from .errors import Conflict, NotFound, ValidationError
 from .orders import ensure_customer
 
@@ -15,6 +15,14 @@ PROVIDER_PATTERN = re.compile(r"\b(jazz\s*cash|easy\s*paisa)\b", re.IGNORECASE)
 REF_PATTERN = re.compile(
     r"\b(?:tid|(?:tx|txn|transaction|payment)\s*[. ]*id|reference(?:\s+(?:id|number|no\.))?)"
     r"\s*[:#=-]?\s*([a-z0-9][a-z0-9_-]{3,63})(?![a-z0-9_-])", re.IGNORECASE,
+)
+BANK_REF_PATTERN = re.compile(
+    r"\b(?:rrn|trace\s*(?:no\.?|number|id)|bank\s+reference)\s*[:#=-]?\s*"
+    r"([a-z0-9][a-z0-9_-]{3,63})(?![a-z0-9_-])", re.IGNORECASE,
+)
+AMOUNT_PATTERN = re.compile(
+    r"^\s*(?:total\s+amount|amount(?:\s+(?:paid|sent|transferred))?)\s*[:–-]?\s*"
+    r"(?:PKR|Rs\.?|₨)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?![0-9.,])", re.IGNORECASE | re.MULTILINE,
 )
 ELIGIBLE_ORDERS = """
 SELECT order_id, subtotal_pkr + delivery_fee_pkr AS total_pkr FROM orders
@@ -56,6 +64,69 @@ def claim_details(text):
         reference.group(1).upper() if reference else None,
     )
 
+
+def _only_value(values):
+    unique = set(values)
+    return next(iter(unique)) if len(unique) == 1 else None
+
+
+def extract_receipt_fields(text):
+    providers = (re.sub(r"\s+", "", entry.group(1).lower()) for entry in PROVIDER_PATTERN.finditer(text))
+    references = (entry.group(1).upper() for pattern in (REF_PATTERN, BANK_REF_PATTERN)
+                  for entry in pattern.finditer(text))
+    amounts = []
+    for match in AMOUNT_PATTERN.finditer(text):
+        try:
+            amounts.append(_amount_paisa(match.group(1).replace(",", "")))
+        except ValidationError:
+            continue
+    return {"provider": _only_value(providers), "reference": _only_value(references),
+            "amount_paisa": _only_value(amounts)}
+
+
+def _get_claim(conn, message_id):
+    claim = conn.execute("SELECT * FROM payment_claims WHERE message_id=? AND superseded_by IS NULL",
+                         (message_id,)).fetchone()
+    if claim is None:
+        raise NotFound("Receipt claim not found.")
+    return claim
+
+
+def receipt_image(store, message_id):
+    with store.read() as conn:
+        media_id = _get_claim(conn, message_id)["media_id"]
+    if not media_id:
+        raise NotFound("No WhatsApp image attached to this claim.")
+    return receipt_images.fetch_image(media_id)
+
+
+def save_receipt_read(store, message_id, text):
+    if not isinstance(text, str) or len(text) > 12000:
+        raise ValidationError("Invalid extracted receipt text.")
+    fields = extract_receipt_fields(text)
+    with store.tx() as conn:
+        _get_claim(conn, message_id)
+        conn.execute(
+            "INSERT INTO payment_receipt_reads(message_id, provider, reference, amount_paisa, read_at) "
+            "VALUES (?, ?, ?, ?, ?) ON CONFLICT(message_id) DO UPDATE SET provider=excluded.provider, "
+            "reference=excluded.reference, amount_paisa=excluded.amount_paisa, read_at=excluded.read_at",
+            (message_id, fields["provider"], fields["reference"], fields["amount_paisa"], store.stamp()),
+        )
+    return fields
+
+
+def accept_receipt_read(store, message_id):
+    with store.tx() as conn:
+        claim = _get_claim(conn, message_id)
+        if conn.execute("SELECT 1 FROM merchant_payment_records WHERE claim_message_id=?", (message_id,)).fetchone():
+            raise Conflict("The payment reference is already applied and cannot be changed.")
+        read = conn.execute("SELECT provider, reference FROM payment_receipt_reads WHERE message_id=?",
+                            (message_id,)).fetchone()
+        if read is None or not read["reference"] or not (read["provider"] or claim["provider"]):
+            raise ValidationError("The screenshot did not identify a usable wallet provider and reference.")
+        conn.execute("UPDATE payment_claims SET provider=?, reference=? WHERE message_id=?",
+                     (read["provider"] or claim["provider"], read["reference"], message_id))
+    return {"updated": True}
 
 def receive_claim(store, message_id, customer_id, text="", media_id=None):
     if not isinstance(message_id, str) or not 0 < len(message_id) <= 200:
@@ -154,6 +225,8 @@ def claim_queue(store):
         for claim in claims:
             record = _record(conn, claim["provider"], claim["reference"])
             orders = conn.execute(ELIGIBLE_ORDERS, (claim["customer_id"],)).fetchall()
+            read = conn.execute("SELECT provider, reference, amount_paisa FROM payment_receipt_reads WHERE message_id=?",
+                                (claim["message_id"],)).fetchone()
             result.append({
                 "message_id": claim["message_id"], "provider": claim["provider"],
                 "reference": claim["reference"], "screenshot_received": bool(claim["media_id"]),
@@ -162,6 +235,7 @@ def claim_queue(store):
                 "source": record["source"] if record else None,
                 "merchant_amount_paisa": record["amount_paisa"] if record else None,
                 "order_id": record["order_id"] if record else None,
+                "receipt_read": dict(read) if read else None,
             })
         return {"claims": result}
 

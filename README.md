@@ -13,7 +13,7 @@ slot, and keeps the shopkeeper in control of udhaar and payment matching.
 | One reference can settle one order | A shopkeeper compares a JazzCash or Easypaisa reference with a separate merchant-side record and the exact order amount. |
 
 **Run locally with `python run.py`.** The demo uses labelled synthetic data and runs without API credentials.
-The suite passes **43 tests**. For live AWS proof, approve a run with Amazon S3 configured and reopen its
+The suite passes **47 tests**. For live AWS proof, approve a run with Amazon S3 configured and reopen its
 `s3://` manifest. The SDK path has automated coverage with a mock. Live S3 readback is pending.
 
 ---
@@ -142,10 +142,15 @@ Use test accounts and synthetic order details. The sender is still pending, and 
 
 ## Payment receipt checks
 
-Send a WhatsApp screenshot with a caption such as `JazzCash TID SAMPLE1234` or
-`Easypaisa Txn ID SAMPLE1234`. If the screenshot has no reference in the caption, send the
-provider and ID as the next text. The app records the screenshot's WhatsApp media ID and extracts
-the reference from the text. This workflow does not read or classify the image itself.
+Send a WhatsApp screenshot to the shop or include a caption such as `JazzCash TID SAMPLE1234`.
+In **Shop queue → Payment receipt checks**, the owner can read the attached image or select their
+own copy of it. Receipt OCR runs in the browser with vendored Tesseract.js. The owner reviews the
+suggested provider, reference and amount and can copy a detected reference to the claim. Ambiguous
+fields stay blank. The app stores the extracted fields, not the original image or raw OCR text.
+
+To retrieve an inbound WhatsApp image, set `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`
+and `WHATSAPP_GRAPH_API_VERSION` on the app server. Use the Meta API version for your integration.
+Without that setup, select a PNG or JPEG from disk. Always use synthetic images in the hackathon demo.
 
 In **Shop queue → Payment receipt checks**, record a successful incoming credit you have independently
 checked in the shop's merchant account. Enter the provider, transaction reference and amount. Select
@@ -160,8 +165,9 @@ with `SAMPLE1234`, then add a Rs 370 synthetic JazzCash record and apply the exa
 failure case, submit a different reference or record a different amount.
 
 Only the existing signed webhook should be exposed to Meta. Keep the staff dashboard private.
-There is no direct JazzCash/Easypaisa connection in this feature. A recorded shop credit is a manual
-merchant-side check, and synthetic credits are restricted to demo orders.
+Automatic provider inquiry needs a merchant gateway or bank integration. With a personal wallet,
+check the received credit in the shop's wallet app or bank history and enter it separately.
+Synthetic credits are restricted to demo orders.
 
 ## Tests
 
@@ -169,7 +175,7 @@ merchant-side check, and synthetic credits are restricted to demo orders.
 python -m unittest discover -s tests -v
 ```
 
-43 tests cover shop setup, the owner dashboard, the parser in all three scripts, the full acceptance demo at the service layer and over
+47 tests cover receipt handling, shop setup, the owner dashboard, the parser in all three scripts, the full acceptance demo at the service layer and over
 real HTTP, idempotency (replayed message, repeated delivery, double run approval, double repayment,
 double neighbor seeding), privacy checks on rider and group views, and the S3, WhatsApp and AI
 integration seams.

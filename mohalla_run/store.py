@@ -56,6 +56,13 @@ CREATE TABLE IF NOT EXISTS merchant_payment_records (
   order_id INTEGER UNIQUE,
   PRIMARY KEY (provider, reference)
 );
+CREATE TABLE IF NOT EXISTS payment_receipt_reads (
+  message_id TEXT PRIMARY KEY,
+  provider TEXT,
+  reference TEXT,
+  amount_paisa INTEGER,
+  read_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS orders (
   order_id INTEGER PRIMARY KEY AUTOINCREMENT,
   customer_id TEXT NOT NULL,
@@ -156,7 +163,7 @@ CREATE INDEX IF NOT EXISTS idx_ledger_customer ON ledger_entries(customer_id);
 """
 
 TABLES = ["meta", "stock", "customer_reply_preferences", "customers", "inbound_messages", "orders", "order_lines", "drafts", "runs",
-          "payment_claims", "merchant_payment_records",
+          "payment_claims", "merchant_payment_records", "payment_receipt_reads",
           "ledger_entries", "events"]
 
 

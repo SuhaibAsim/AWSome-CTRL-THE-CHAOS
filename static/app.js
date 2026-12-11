@@ -286,6 +286,9 @@
       record_found: "Merchant record found",
     };
     paint("#payment-claims", claims, () => claims.map((claim) => {
+      const read = claim.receipt_read;
+      const readCanBeApplied = read && read.reference && (read.provider || claim.provider) &&
+        (read.reference !== claim.reference || (read.provider && read.provider !== claim.provider));
       const options = claim.expected_orders.map((order) => {
         const exact = claim.merchant_amount_paisa === order.total_pkr * 100;
         return `<option value="${order.order_id}" ${exact ? "" : "disabled"}>
@@ -301,6 +304,16 @@
           ${claim.source === "synthetic" ? " · Synthetic demo record" : ""}
           ${claim.merchant_amount_paisa == null ? "" : " · Merchant credit " + rs(claim.merchant_amount_paisa / 100)}
           ${claim.status === "matched" ? " · Order #" + claim.order_id : ""}</p>
+        ${claim.status !== "matched" ? `<div class="actions">
+          <label>Receipt image <input type="file" class="receipt-image" accept="image/jpeg,image/png"></label>
+          <button data-action="read-receipt" data-message="${esc(claim.message_id)}">
+            ${claim.screenshot_received ? "Read WhatsApp or selected image" : "Read selected image"}</button>
+          </div>` : ""}
+        ${read ? `<p class="hint">Screenshot reading · ${esc(read.provider || "Provider unclear")} ·
+          ${esc(read.reference || "Reference unclear")} · ${read.amount_paisa == null ? "Amount unclear" : rs(read.amount_paisa / 100)}.
+          The merchant record supplies payment evidence.</p>` : ""}
+        ${claim.status !== "matched" && readCanBeApplied ? `<button data-action="accept-receipt"
+          data-message="${esc(claim.message_id)}">Use detected reference</button>` : ""}
         ${claim.status === "record_found" && !canApply ?
           "<p>Amount differs, or there is no eligible order with a finalized total for this sender.</p>" : ""}
         ${canApply ? `<div class="actions"><label>Match to <select aria-label="Order to match">${options}</select></label>
@@ -493,6 +506,28 @@
         return act(() => api("POST", `/api/payments/claims/${encodeURIComponent(btn.dataset.message)}/apply`,
           { order_id: Number(select.value) }), "Payment reference applied to the order");
       }
+      case "read-receipt": {
+        const file = btn.closest(".payment-claim").querySelector(".receipt-image").files[0];
+        const path = `/api/payments/claims/${encodeURIComponent(btn.dataset.message)}`;
+        btn.disabled = true;
+        try {
+          return await act(async () => {
+            let image = file;
+            if (!image) {
+              const response = await fetch(path + "/image");
+              if (!response.ok) throw new Error((await response.json()).error);
+              image = await response.blob();
+            }
+            const text = await window.readPaymentReceipt(image);
+            return api("POST", path + "/read", {text});
+          }, "Screenshot read. Review the suggested reference.");
+        } finally {
+          btn.disabled = false;
+        }
+      }
+      case "accept-receipt": return act(() => api("POST",
+        `/api/payments/claims/${encodeURIComponent(btn.dataset.message)}/accept-read`, {}),
+        "Reference copied from the screenshot. Check the merchant record next.");
       case "approve-run": {
         const sel = document.querySelector(`select[data-rider-for="${CSS.escape(btn.dataset.proposal)}"]`);
         const orderIds = btn.dataset.orders.split(",").map(Number);
