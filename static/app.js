@@ -67,6 +67,7 @@
     tab: "inbox",
     customerId: "demo:judge",
     lastMsg: null,
+    replayMsg: null,
     lastResult: null,
     riderId: null,
     sig: {},
@@ -85,9 +86,11 @@
   // ------------------------------------------------------------------ tabs
   function setTab(tab) {
     if (!["inbox", "shop", "rider", "khata"].includes(tab)) tab = "inbox";
+    const changed = state.tab !== tab;
     state.tab = tab;
     $$(".tab").forEach((s) => { s.hidden = s.id !== "tab-" + tab; });
     $$(".tabs a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
+    if (changed) window.scrollTo(0, 0);
     refresh();
   }
   window.addEventListener("hashchange", () => setTab(location.hash.slice(1)));
@@ -182,15 +185,23 @@
   // ------------------------------------------------------------------ inbox
   function fillCustomers() {
     const sel = $("#customer-select");
-    const custs = state.boot.customers;
+    const custs = state.boot.customers.slice();
     if (!custs.some((c) => c.customer_id === state.customerId)) {
       custs.push({ customer_id: state.customerId, display_name: state.customerId.replace("demo:", "") + " (new)" });
     }
+    const sig = custs.map((c) => c.customer_id + ":" + c.display_name).join("|") + "::" + state.customerId;
+    if (state.sig["customers"] === sig) return;
+    state.sig["customers"] = sig;
     sel.innerHTML = custs.map((c) => `<option value="${esc(c.customer_id)}" ${c.customer_id === state.customerId ? "selected" : ""}>${esc(c.display_name)}</option>`).join("");
   }
 
   async function renderInbox() {
-    const thread = await api("GET", "/api/inbox/" + encodeURIComponent(state.customerId));
+    const [boot, thread] = await Promise.all([
+      api("GET", "/api/bootstrap"),
+      api("GET", "/api/inbox/" + encodeURIComponent(state.customerId)),
+    ]);
+    state.boot = boot;
+    fillCustomers();
     const changed = paint("#thread", thread.messages, () => thread.messages.length
       ? thread.messages.map((m) => {
         if (m.type === "in") return `<div class="bubble in" dir="auto">${esc(m.text)}<time>${clock(m.at)} ✓✓</time></div>`;
@@ -202,14 +213,34 @@
     paint("#quick-replies", thread.quick_replies, () => thread.quick_replies.map((q) =>
       `<button type="button" data-action="quick" data-text="${esc(q.text)}">${esc(q.label)}</button>`).join(""));
 
+    const lastIn = [...thread.messages].reverse().find((m) => m.type === "in");
+    if (state.lastMsg && state.lastMsg.customer_id !== state.customerId) state.lastMsg = null;
+    state.replayMsg = state.lastMsg || (lastIn ? {
+      message_id: lastIn.message_id,
+      customer_id: state.customerId,
+      text: lastIn.text,
+      source: "demo-inbox",
+    } : null);
+    $("#replay").disabled = !state.replayMsg;
+
     const r = state.lastResult && state.lastResult.customer_id === state.customerId ? state.lastResult : null;
-    paint("#intake-meta", r, () => {
+    const pendingDrafts = r && r.draft_ids
+      ? thread.messages.filter((m) => m.type === "pending" && r.draft_ids.includes(m.draft_id)).length
+      : 0;
+    const metaData = r ? { r, pendingDrafts, replayedText: r.duplicate && state.replayMsg ? state.replayMsg.text : null } : null;
+    paint("#intake-meta", metaData, () => {
       if (!r) return "";
+      const draftChip = r.draft_ids && r.draft_ids.length && !r.duplicate
+        ? (pendingDrafts > 0
+          ? `<span class="chip warn">${pendingDrafts} reply draft awaiting approval</span>`
+          : `<span class="chip ok">Reply draft approved & sent</span>`)
+        : "";
       return `<div class="meta-strip">
         ${r.duplicate ? '<span class="chip danger">Duplicate message ID - ignored</span>' : `<span class="chip ok">${esc(ACTION[r.action] || r.action)}</span>`}
         <span class="chip">message_id: <span class="mono">${esc(r.message_id)}</span></span>
+        ${r.duplicate && metaData.replayedText ? `<span class="chip">replayed: “${esc(metaData.replayedText)}”</span>` : ""}
         <span class="chip">parser: ${esc(r.parser)}</span>
-        ${r.draft_ids && r.draft_ids.length && !r.duplicate ? `<span class="chip warn">${r.draft_ids.length} reply draft awaiting approval</span>` : ""}
+        ${draftChip}
       </div>`;
     });
     const orderId = (r && r.order_id) || thread.open_order_id;
@@ -226,14 +257,14 @@
     if (!text || state.busy) return;
     state.busy = true;
     try {
-      const payload = replay && state.lastMsg ? state.lastMsg : {
+      const payload = replay && state.replayMsg ? state.replayMsg : {
         message_id: "demo-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
         customer_id: state.customerId,
         text,
         source: "demo-inbox",
       };
       const res = await api("POST", "/api/intake", payload);
-      if (!replay) { state.lastMsg = payload; $("#replay").disabled = false; }
+      if (!replay) { state.lastMsg = payload; state.replayMsg = payload; $("#replay").disabled = false; }
       state.lastResult = res;
       if (res.duplicate) toast("Duplicate message ID - ignored. No new order, no new draft, no charge.", "warn");
       else toast(ACTION[res.action] || res.action);
@@ -283,8 +314,8 @@
       const table = p.mode === "shared" ? `<table class="compare">
           <tr><td>Separate trips</td><td class="muted">${p.households} × ${rs(pr.private_fee_per_household_pkr)}</td><td>${rs(pr.separate_total_pkr)}</td></tr>
           <tr><td>Shared run cost</td><td class="muted">${rs(pr.rule.shared_run_base_pkr)} + ${rs(pr.rule.shared_per_stop_pkr)} × ${p.households}</td><td>${rs(pr.run_cost_pkr)}</td></tr>
-          <tr><td>Shared fee per household</td><td class="muted">rounded up to Rs ${pr.rule.round_up_to_pkr}</td><td>${rs(pr.fee_per_household_pkr)}</td></tr>
-          <tr class="save"><td>Total savings</td><td></td><td>${rs(pr.savings_pkr)}</td></tr></table>`
+          <tr><td>Shared fee per household</td><td class="muted">rounded up to Rs ${pr.rule.round_up_to_pkr} (${p.households} × ${rs(pr.fee_per_household_pkr)} = ${rs(pr.shared_total_pkr)} total)</td><td>${rs(pr.fee_per_household_pkr)}</td></tr>
+          <tr class="save"><td>Total delivery savings</td><td class="muted">${rs(pr.separate_total_pkr)} − ${rs(pr.shared_total_pkr)}</td><td>${rs(pr.savings_pkr)}</td></tr></table>`
         : `<table class="compare"><tr><td>Private delivery</td><td></td><td>${rs(pr.fee_per_household_pkr)}</td></tr></table>`;
       return `<div class="card proposal">
         <div class="row spread"><b>${esc(p.zone_name)} · ${esc(p.slot_label)}</b><span class="chip ${p.mode === "shared" ? "ok" : ""}">${p.households} household${p.households === 1 ? "" : "s"} · ${esc(p.mode)}</span></div>
@@ -295,14 +326,23 @@
       </div>`;
     }).join("") : `<div class="empty">No confirmed orders waiting for a run.</div>`);
 
-    paint("#runs", d.runs, () => d.runs.length ? d.runs.map((r) => `<div class="card">
+    paint("#runs", d.runs, () => d.runs.length ? d.runs.map((r) => {
+      const pr = r.pricing;
+      const pricingChip = r.mode === "shared"
+        ? `<span class="chip ok">Shared ${rs(pr.shared_total_pkr)} total (${rs(pr.fee_per_household_pkr)}/household) vs ${rs(pr.separate_total_pkr)} separate · Saved ${rs(pr.savings_pkr)}</span>`
+        : `<span class="chip">Private ${rs(pr.fee_per_household_pkr)}</span>`;
+      const modeChip = r.manifest_mode === "s3"
+        ? `<span class="chip ok">Amazon S3 (private · SSE-S3)</span>`
+        : `<span class="chip">${esc(r.manifest_mode === "local" ? "local mode (demo)" : r.manifest_mode || "")}</span>`;
+      return `<div class="card">
         <div class="row spread"><b>Run #${r.run_id} · ${esc(r.zone_name)} · ${esc(r.slot_label)}</b><span class="chip ${r.status === "completed" ? "done" : "run"}">${esc(r.status)}</span></div>
         <div class="row" style="margin-top:.35rem"><span class="chip">🛵 ${esc(r.rider_name)}</span><span class="chip">${r.households} stop${r.households === 1 ? "" : "s"}</span>
-        <span class="chip ok">${rs(r.pricing.fee_per_household_pkr)}/household · saved ${rs(r.pricing.savings_pkr)}</span></div>
+        ${pricingChip}</div>
         <div class="row" style="margin-top:.45rem"><span class="mono">${esc(r.manifest_ref || "")}</span>
-        <span class="chip">${esc(r.manifest_mode === "local" ? "local mode (demo)" : r.manifest_mode || "")}</span>
-        ${r.manifest_ref ? `<button class="ghost small" data-action="open-manifest" data-ref="${esc(r.manifest_ref)}">Open manifest</button>` : ""}</div>
-      </div>`).join("") : `<div class="empty">No runs approved yet.</div>`);
+        ${modeChip}
+        ${r.manifest_ref ? `<button class="ghost small" data-action="open-manifest" data-ref="${esc(r.manifest_ref)}" data-mode="${esc(r.manifest_mode || "")}">Open manifest</button>` : ""}</div>
+      </div>`;
+    }).join("") : `<div class="empty">No runs approved yet.</div>`);
 
     paint("#events", d.events, () => d.events.map((e) => `<li><time>${clock(e.at)}</time>${esc(e.summary)}</li>`).join(""));
   }
@@ -340,7 +380,7 @@
     const d = await api("GET", "/api/ledger");
     paint("#khata", d, () => d.customers.length ? `<div class="card"><div class="row spread"><b>Total outstanding</b><span class="bal">${rs(d.total_outstanding_pkr)}</span></div></div>` +
       d.customers.map((c) => `<div class="card">
-        <div class="row spread"><b>${esc(c.customer_name)}</b><span class="bal">${rs(c.balance_pkr)}</span></div>
+        <div class="row spread"><div class="row"><b>${esc(c.customer_name)}</b><span class="chip">${c.entries.length} ${c.entries.length === 1 ? "ledger entry" : "ledger entries"}</span></div><span class="bal">${rs(c.balance_pkr)}</span></div>
         <table class="ledger"><thead><tr><th>When</th><th>Entry</th><th class="num">Amount</th><th class="num">Balance</th></tr></thead><tbody>
         ${c.entries.map((e) => `<tr><td>${clock(e.created_at)}</td><td>${esc(e.kind === "credit_sale" ? "Udhaar sale" : "Repayment")}<span class="sub">${esc(e.note)}</span></td>
           <td class="num">${e.amount_pkr > 0 ? "+" : "−"}${rs(Math.abs(e.amount_pkr))}</td><td class="num"><b>${rs(e.running_balance_pkr)}</b></td></tr>`).join("")}
@@ -423,8 +463,17 @@
       }
       case "open-manifest": {
         try {
-          const m = await api("GET", "/api/manifests/open?ref=" + encodeURIComponent(btn.dataset.ref));
-          $("#modal-title").textContent = "Rider manifest · " + btn.dataset.ref;
+          const ref = btn.dataset.ref || "";
+          const mode = btn.dataset.mode || (ref.startsWith("s3://") ? "s3" : "local");
+          const m = await api("GET", "/api/manifests/open?ref=" + encodeURIComponent(ref));
+          const isS3 = mode === "s3" || ref.startsWith("s3://");
+          $("#modal-title").textContent = "Rider manifest · " + ref;
+          const banner = $("#modal-banner");
+          banner.className = "modal-banner " + (isS3 ? "s3" : "local");
+          banner.hidden = false;
+          banner.innerHTML = `<div><b>${isS3 ? "✓ Read back from Amazon S3 (server-side GetObject)" : "Local demo manifest readback (disk file)"}</b></div>
+            <div class="mono">${esc(ref)}</div>
+            <div class="hint">Run #${esc(m.run_id)} · ${esc(m.zone_name)} · ${esc(m.slot_label)} · ${esc(m.stops ? m.stops.length : m.households)} stops · ${rs(m.fee_per_household_pkr)}/household · Cash to collect: ${rs(m.cash_to_collect_total_pkr)} · No credit/udhaar data</div>`;
           $("#modal-body").textContent = JSON.stringify(m, null, 2);
           $("#modal").showModal();
         } catch (e) { toast(e.message, "error"); }
@@ -446,7 +495,7 @@
   $("#msg").addEventListener("keydown", (ev) => {
     if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); $("#composer").requestSubmit(); }
   });
-  $("#replay").addEventListener("click", () => state.lastMsg && sendMessage(state.lastMsg.text, true));
+  $("#replay").addEventListener("click", () => state.replayMsg && sendMessage(state.replayMsg.text, true));
   $("#customer-select").addEventListener("change", (ev) => {
     state.customerId = ev.target.value;
     state.sig = {};
@@ -471,7 +520,7 @@
   $("#reset").addEventListener("click", async () => {
     if (!confirm("Reset all demo data back to the synthetic seed?")) return;
     await act(() => api("POST", "/api/demo/reset"), "Demo reset");
-    state.lastMsg = null; state.lastResult = null; $("#replay").disabled = true;
+    state.lastMsg = null; state.replayMsg = null; state.lastResult = null; $("#replay").disabled = true;
     state.boot = await api("GET", "/api/bootstrap");
     state.customerId = "demo:judge";
     fillCustomers();

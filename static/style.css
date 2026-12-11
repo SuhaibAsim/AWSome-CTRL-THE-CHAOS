@@ -195,8 +195,11 @@ details.collapsed summary::-webkit-details-marker { display: none; }
 #toast.error { background: var(--danger); }
 dialog { border: 0; border-radius: var(--radius); padding: 0; width: min(760px, 94vw); box-shadow: 0 20px 60px rgba(0, 0, 0, .3); }
 dialog::backdrop { background: rgba(0, 0, 0, .35); }
-.modal-head { display: flex; justify-content: space-between; align-items: center; padding: .7rem .9rem; border-bottom: 1px solid var(--line); }
-dialog pre { margin: 0; padding: .9rem; max-height: 70vh; overflow: auto; font-size: .78rem; background: #fbfaf6; }
+.modal-head { display: flex; justify-content: space-between; align-items: center; padding: .7rem .9rem; border-bottom: 1px solid var(--line); gap: .5rem; }
+.modal-banner { padding: .65rem .9rem; border-bottom: 1px solid var(--line); display: grid; gap: .2rem; font-size: .86rem; background: #f8f6f0; }
+.modal-banner.s3 { background: var(--ok-bg); color: var(--ok); }
+.modal-banner.s3 .hint { color: #245739; }
+dialog pre { margin: 0; padding: .9rem; max-height: 65vh; overflow: auto; font-size: .78rem; background: #fbfaf6; }
 
 @media (max-width: 960px) {
   .shop-grid { grid-template-columns: 1fr; }
