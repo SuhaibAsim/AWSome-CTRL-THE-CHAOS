@@ -23,6 +23,8 @@
       <a href="#shop" data-tab="shop">🏪 Shop<span class="long"> queue</span> <span id="draft-count" class="count" hidden></span></a>
       <a href="#rider" data-tab="rider">🛵 Rider<span class="long"> run</span></a>
       <a href="#khata" data-tab="khata">📒 Khata</a>
+      <a href="/owner">📊 Owner</a>
+      <a href="/online">🌐 Get online</a>
     </nav>
   </header>
 
@@ -79,6 +81,28 @@
             <h2>Orders</h2>
           </div>
           <div id="orders"></div>
+          <div class="section-head"><h3>Payment receipt checks</h3></div>
+          <p class="hint">Match a customer reference to a payment you received. Record only credits you can see in your own merchant portal or wallet history.</p>
+          <details class="card">
+            <summary>Record merchant credit</summary>
+            <form id="merchant-payment-form" class="actions">
+              <label>Provider <select name="provider"><option value="jazzcash">JazzCash</option><option value="easypaisa">Easypaisa</option></select></label>
+              <label>Payment reference <input name="reference" required maxlength="64"></label>
+              <label>Amount (PKR) <input name="amount_pkr" type="number" min="0.01" step="0.01" required></label>
+              <label>Source <select name="source"><option value="shop_record">Checked in merchant account</option><option value="synthetic">Synthetic demo record</option></select></label>
+              <button type="submit">Save credit</button>
+            </form>
+          </details>
+          <details class="card">
+            <summary>Add synthetic receipt claim</summary>
+            <form id="sample-payment-form" class="actions">
+              <label>Demo order # <input name="order_id" type="number" min="1" required></label>
+              <label>Provider <select name="provider"><option value="jazzcash">JazzCash</option><option value="easypaisa">Easypaisa</option></select></label>
+              <label>Test reference <input name="reference" required maxlength="64"></label>
+              <button type="submit">Add sample claim</button>
+            </form>
+          </details>
+          <div id="payment-claims"></div>
         </div>
         <div class="col">
           <div class="section-head">

@@ -8,7 +8,7 @@ import json
 from datetime import timedelta
 from typing import List, Optional, Tuple
 
-from . import outbound
+from . import outbound, reply_language
 from .errors import Conflict, NotFound, ValidationError
 from .parser import ParseResult, convert_quantity
 from .pricing import compare, round_rupees, shared_fee_per_household
@@ -456,21 +456,32 @@ def order_view(store: Store, c, row) -> dict:
 
 
 # --------------------------------------------------------------------------- customer-facing draft text
-def _items_text(view: dict) -> str:
+def _items_text(view: dict, english: bool = False) -> str:
     out = []
     for l in view["lines"]:
         if l.get("line_total_pkr") is not None:
-            out.append(f"• {fmt_qty(l['quantity'])} {l['unit']} {l['name_roman']} - {rs(l['line_total_pkr'])}")
+            name = l["name"] if english else l["name_roman"]
+            out.append(f"• {fmt_qty(l['quantity'])} {l['unit']} {name} - {rs(l['line_total_pkr'])}")
     return "\n".join(out)
 
 
-def _udhaar_note(view: dict) -> str:
+def _udhaar_note(view: dict, english: bool = False) -> str:
     if view["credit_status"] == "requested":
+        if english:
+            return "\nThe shopkeeper will review your request to pay later."
         return "\nUdhaar ki request note kar li hai - shop owner approve karein ge."
     return ""
 
 
-def clarification_text(store: Store, view: dict) -> str:
+def clarification_text(store: Store, view: dict, english: bool = False) -> str:
+    if english:
+        items = _items_text(view, english=True)
+        parts = [f"Thanks for your message to {store.ref.shop_name}."]
+        if items:
+            parts.append("Your items so far:\n" + items)
+        parts.append("Please clarify:\n" + "\n".join(f"• {c['message']}" for c in view["clarifications"]))
+        parts.extend(note for note in view["notes"] if note.startswith("Not in catalog"))
+        return "\n".join(parts)
     parts = [f"Assalam o Alaikum! {store.ref.shop_name} - aap ka message mil gaya."]
     items = _items_text(view)
     if items:
@@ -482,10 +493,19 @@ def clarification_text(store: Store, view: dict) -> str:
     return "\n".join(parts)
 
 
-def options_text(store: Store, view: dict) -> str:
+def options_text(store: Store, view: dict, english: bool = False) -> str:
     est = view["shared_estimate"] or {}
-    slot = slot_label_roman(view["slot_start"], store.now()) or ""
     private = store.ref.pricing.private_trip_fee_pkr
+    if english:
+        return (
+            f"Your order:\n{_items_text(view, english=True)}\nItems total: {rs(view['subtotal_pkr'])}\n\n"
+            f"Delivery to {view['area']}, {view['slot_label']}:\n"
+            f"1) Private delivery - {rs(private)}\n"
+            f"2) Shared delivery - currently {rs(est.get('fee_now_pkr'))} per household, "
+            f"or {rs(est.get('fee_at_3_pkr'))} with three households.\n"
+            "Reply with 1 or 2." + _udhaar_note(view, english=True)
+        )
+    slot = slot_label_roman(view["slot_start"], store.now()) or ""
     return (
         f"Shukriya! Aap ka order:\n{_items_text(view)}\nItems total: {rs(view['subtotal_pkr'])}\n\n"
         f"Delivery {slot}, {view['area']}:\n"
@@ -496,7 +516,14 @@ def options_text(store: Store, view: dict) -> str:
     )
 
 
-def _delivery_text(store: Store, view: dict) -> str:
+def _delivery_text(store: Store, view: dict, english: bool = False) -> str:
+    if english:
+        slot = view["slot_label"] or ""
+        if view["delivery_mode"] == "private":
+            return f"Private delivery, {slot} - {rs(store.ref.pricing.private_trip_fee_pkr)}"
+        if view["delivery_fee_final"]:
+            return f"Shared delivery, {slot} - {rs(view['delivery_fee_pkr'])} per household"
+        return f"Shared delivery, {slot} - estimated {rs(view['delivery_fee_pkr'])} per household"
     slot = slot_label_roman(view["slot_start"], store.now()) or ""
     if view["delivery_mode"] == "private":
         return f"Private delivery, {slot} - {rs(store.ref.pricing.private_trip_fee_pkr)}"
@@ -506,12 +533,28 @@ def _delivery_text(store: Store, view: dict) -> str:
             f"(abhi {rs(view['delivery_fee_pkr'])}, max {rs(store.ref.pricing.private_trip_fee_pkr)})")
 
 
-def summary_text(store: Store, view: dict) -> str:
+def summary_text(store: Store, view: dict, english: bool = False) -> str:
+    if english:
+        return (
+            f"Thanks! Your order is awaiting confirmation:\n{_items_text(view, english=True)}\n"
+            f"Items total: {rs(view['subtotal_pkr'])}\nDelivery: {_delivery_text(store, view, english=True)}"
+            + _udhaar_note(view, english=True)
+        )
     return (f"Shukriya! Order note ho gaya:\n{_items_text(view)}\nItems total: {rs(view['subtotal_pkr'])}\n"
             f"Delivery: {_delivery_text(store, view)}\nShop confirm kar ke batayega." + _udhaar_note(view))
 
 
-def confirmation_text(store: Store, view: dict) -> str:
+def confirmation_text(store: Store, view: dict, english: bool = False) -> str:
+    if english:
+        pay = {
+            "udhaar": "Pay later. Your balance will update upon delivery."
+            if view["credit_status"] == "approved" else "Pay-later request pending",
+            "cash": "Cash on delivery",
+            "digital": "JazzCash / Easypaisa",
+        }.get(view["payment_pref"] or "", "-")
+        return (f"Order #{view['order_id']} confirmed.\n{_items_text(view, english=True)}\n"
+                f"Items total: {rs(view['subtotal_pkr'])}\n"
+                f"Delivery: {_delivery_text(store, view, english=True)}\nPayment: {pay}")
     pay = {
         "udhaar": "Udhaar - delivery par aap ke khata mein likha jayega" if view["credit_status"] == "approved"
         else "Udhaar request pending",
@@ -522,7 +565,10 @@ def confirmation_text(store: Store, view: dict) -> str:
             f"Delivery: {_delivery_text(store, view)}\nPayment: {pay}")
 
 
-def help_text(store: Store) -> str:
+def help_text(store: Store, english: bool = False) -> str:
+    if english:
+        return (f"Welcome to {store.ref.shop_name}. Send your groceries, quantities, street and delivery time. "
+                'For example: "2 kg wheat flour and 1 litre of milk, Gali 4, 6 PM, cash."')
     return (f"Assalam o Alaikum! {store.ref.shop_name}. Order ke liye items, gali aur waqt likhein. "
             "Misal: \"2 kilo atta aur 1 litre doodh, Gali 4, shaam 6 baje, cash\"")
 
@@ -536,13 +582,14 @@ def refresh_customer_draft(store: Store, c, order_id: int, only_if_pending: bool
         if not pending:
             return None
     view = order_view(store, c, row)
+    english = reply_language.prefers_english(c, row["customer_id"])
     if row["status"] == "needs_clarification":
-        kind, body = "clarification", clarification_text(store, view)
+        kind, body = "clarification", clarification_text(store, view, english=english)
     elif row["status"] == "pending_review":
         if not row["delivery_mode"]:
-            kind, body = "options", options_text(store, view)
+            kind, body = "options", options_text(store, view, english=english)
         else:
-            kind, body = "summary", summary_text(store, view)
+            kind, body = "summary", summary_text(store, view, english=english)
     else:
         return None
     return outbound.create_draft(store, c, recipient=row["customer_id"], recipient_kind="customer", kind=kind,
@@ -621,8 +668,10 @@ def confirm_order(store: Store, order_id: int, actor: str = "shopkeeper", create
             c.execute("UPDATE customers SET saved_area=? WHERE customer_id=?", (order["area"], row["customer_id"]))
         view = order_view(store, c, get_order(c, order_id))
         if create_draft:
+            english = reply_language.prefers_english(c, row["customer_id"])
             outbound.create_draft(store, c, recipient=row["customer_id"], recipient_kind="customer",
-                                  kind="confirmation", body=confirmation_text(store, view), order_id=order_id)
+                                  kind="confirmation", body=confirmation_text(store, view, english=english),
+                                  order_id=order_id)
         store.log_event("order_confirmed", f"{actor} confirmed order #{order_id} ({rs(subtotal)} items, "
                         f"{row['delivery_mode']} delivery)", order_id=order_id)
         return {"order": view, "already_confirmed": False}

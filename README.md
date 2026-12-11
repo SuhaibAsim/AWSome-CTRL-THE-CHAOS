@@ -1,12 +1,20 @@
-# Mohalla Run 🛵
+# Mohalla Run
 
-**A Pakistani kiryana shop takes grocery orders over WhatsApp, combines nearby orders into one delivery
-run for a local rider, and records owner-approved udhaar.**
+**Three kiryana orders. One neighborhood delivery run.** Mohalla Run turns English, Roman Urdu,
+and Urdu grocery messages into reviewable orders, groups nearby customers into a shared delivery
+slot, and keeps the shopkeeper in control of udhaar and payment matching.
 
-Hackathon MVP for *Karobar, Redefined*. Tracks: **01 Orders & Operations** and **02 Customers**.
+*Karobar, Redefined* · **01 Orders & Operations** · **02 Customers**
 
-> ⚠️ **All data is synthetic.** The shop, mohalla, customers, riders, phone-free customer IDs and prices
-> are invented and labelled as such (see `sample_data/`). No real person's information is used.
+| Watch for | What the sample demo shows |
+|---|---|
+| One rider takes three orders | Separate trips total **Rs 450**. The shared run costs **Rs 210**, or **Rs 70 per household**. |
+| One delivery posts one udhaar entry | The sample order posts **Rs 570**. Replaying the message or delivery never posts it twice. |
+| One reference can settle one order | A shopkeeper compares a JazzCash or Easypaisa reference with a separate merchant-side record and the exact order amount. |
+
+**Run locally with `python run.py`.** The demo uses labelled synthetic data and runs without API credentials.
+The suite passes **43 tests**. For live AWS proof, approve a run with Amazon S3 configured and reopen its
+`s3://` manifest. The SDK path has automated coverage with a mock. Live S3 readback is pending.
 
 ---
 
@@ -60,7 +68,7 @@ needs none of them.
 ## How it works
 
 ```
-WhatsApp (Codex) ─┐
+WhatsApp webhook ─┐
 Demo inbox ───────┴─▶ intake_message(message_id, customer_id, text)   idempotent on message_id
                          │  parser: AI if configured → deterministic fallback (EN / Roman Urdu / Urdu)
                          ▼
@@ -85,6 +93,7 @@ Demo inbox ───────┴─▶ intake_message(message_id, customer_id
 | `mohalla_run/manifest.py` | **Manifest publisher contract**: local mode and private S3 |
 | `mohalla_run/outbound.py` | **Outbound drafts contract**: human approval before any customer message |
 | `mohalla_run/ledger.py` | append-only udhaar ledger, partial repayments, running balance |
+| `mohalla_run/payments.py` | payment receipt claims, merchant record matching, single-use application |
 | `mohalla_run/views.py` | role-scoped read models (shop, customer thread, rider): the privacy boundary |
 | `mohalla_run/server.py` | stdlib HTTP API and static web app |
 | `static/` | single-page UI: Inbox, Shop queue, Rider run, Khata (mobile-friendly, no build step) |
@@ -131,16 +140,45 @@ Use test accounts and synthetic order details. The sender is still pending, and 
 | S3 manifest storage (`S3ManifestPublisher`) | SDK calls and readback tested with a mock. Live AWS unverified. |
 | Voice notes, Punjabi, Pashto | ❌ Not started (deferred until the core loop is solid) |
 
+## Payment receipt checks
+
+Send a WhatsApp screenshot with a caption such as `JazzCash TID SAMPLE1234` or
+`Easypaisa Txn ID SAMPLE1234`. If the screenshot has no reference in the caption, send the
+provider and ID as the next text. The app records the screenshot's WhatsApp media ID and extracts
+the reference from the text. This workflow does not read or classify the image itself.
+
+In **Shop queue → Payment receipt checks**, record a successful incoming credit you have independently
+checked in the shop's merchant account. Enter the provider, transaction reference and amount. Select
+**Apply exact match** on the corresponding claim for a finalized digital-payment order belonging to
+the same customer. A single credit can settle only one order. A missing credit, a different amount,
+or a reused reference leaves the claim unverified. This flow does not send money or apply payments to
+the udhaar ledger.
+
+For a synthetic demo, confirm a private order for 1 litre of doodh with JazzCash. The sample catalog
+makes the total Rs 370 (Rs 220 items + Rs 150 delivery). Add a synthetic receipt claim for that order
+with `SAMPLE1234`, then add a Rs 370 synthetic JazzCash record and apply the exact match. For the
+failure case, submit a different reference or record a different amount.
+
+Only the existing signed webhook should be exposed to Meta. Keep the staff dashboard private.
+There is no direct JazzCash/Easypaisa connection in this feature. A recorded shop credit is a manual
+merchant-side check, and synthetic credits are restricted to demo orders.
+
 ## Tests
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-34 tests: the parser in all three scripts, the full acceptance demo at the service layer and again over
+43 tests cover shop setup, the owner dashboard, the parser in all three scripts, the full acceptance demo at the service layer and over
 real HTTP, idempotency (replayed message, repeated delivery, double run approval, double repayment,
 double neighbor seeding), privacy checks on rider and group views, and the S3, WhatsApp and AI
 integration seams.
+
+## Shop setup and owner dashboard
+
+- **Get online** (`/online`) saves a synthetic shop profile and photo and makes a printable WhatsApp QR poster. QRCode.js is served locally under its [MIT license](static/vendor/qrcodejs-LICENSE.txt). The owner can copy the Google Business Profile draft and review it on Google's site.
+- **Shop page preview** (`/store`) exposes shop information, catalog prices and stock availability. Keep the demo server private because the staff routes on the same server have no authentication.
+- **Owner dashboard** (`/owner`) shows item sales, estimated gross margin from sample purchase costs, cash to collect on assigned stops, outstanding udhaar and stock below the reorder threshold.
 
 ## Responsible design
 

@@ -8,6 +8,7 @@ import os
 from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from . import payments
 from .config import get_settings, load_dotenv
 from .errors import ValidationError
 from .intake import intake_message
@@ -28,17 +29,25 @@ def accept_messages(store: Store, payload: dict, phone_id: str) -> int:
             for message in value.get("messages", []):
                 kind = message.get("type")
                 text = ""
+                media_id = None
                 if kind == "text":
-                    text = message.get("text", {}).get("body")
+                    text = message.get("text", {}).get("body") or ""
+                elif kind == "image":
+                    image = message.get("image", {})
+                    media_id = image.get("id")
+                    text = image.get("caption") or ""
                 elif kind == "interactive":
                     interaction = message.get("interactive", {})
                     reply = interaction.get(interaction.get("type"), {})
                     text = reply.get("id") or reply.get("title")
-                if not text:
+                if not text and not media_id:
                     continue
                 try:
-                    intake_message(store, message_id=message.get("id"), customer_id=message.get("from"),
-                                   text=text, source="whatsapp")
+                    if media_id or payments.claim_details(text)[1]:
+                        payments.receive_claim(store, message.get("id"), message.get("from"), text, media_id)
+                    else:
+                        intake_message(store, message_id=message.get("id"), customer_id=message.get("from"),
+                                       text=text, source="whatsapp")
                 except ValidationError:
                     continue
                 count += 1

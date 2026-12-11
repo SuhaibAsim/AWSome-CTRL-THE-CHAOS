@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Get your shop online - Mohalla Run</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    .wrap { max-width: 1000px; margin: 0 auto; padding: 1rem; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
+    .form { display: grid; gap: .6rem; }
+    .photo-prev { width: 100%; max-height: 220px; object-fit: cover; border-radius: 12px; background: #eee; }
+    .field { border-bottom: 1px dashed var(--line); padding: .45rem 0; }
+    .field b { display: block; font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .3px; }
+    .field .v { display: flex; gap: .5rem; align-items: start; justify-content: space-between; white-space: pre-wrap; }
+    .poster { text-align: center; border: 3px solid var(--brand); border-radius: 18px; padding: 1.2rem; background: #fff; }
+    .poster h2 { font-size: 1.6rem; margin-bottom: .2rem; }
+    #qr { display: inline-block; margin: .8rem auto; min-height: 60px; }
+    .navlinks a { color: #fff; margin-right: 1rem; font-weight: 600; }
+    @media (max-width: 800px) { .grid2 { grid-template-columns: 1fr; } }
+    @media print { body * { visibility: hidden; } .poster, .poster * { visibility: visible; } .poster { position: absolute; inset: 0; border: 0; } }
+  </style>
+</head>
+<body>
+  <header class="topbar"><div class="brand"><div class="logo">🛵</div><div><h1>Get your shop online</h1>
+    <p>Shop page · WhatsApp QR poster · Google Maps listing draft</p></div>
+    <span class="badge synthetic">Demo · use a made-up shop</span></div>
+    <nav class="tabs navlinks"><a href="/#inbox">← Back to app</a><a href="/store" target="_blank">Shop page</a><a href="/owner">Owner dashboard</a></nav>
+  </header>
+  <main class="wrap">
+    <div class="grid2">
+      <form id="pf" class="card form">
+        <h2>1 · Shop details</h2>
+        <label>Shop name <input name="shop_name" required maxlength="80"></label>
+        <label>Category <input name="category" maxlength="80"></label>
+        <label>Address / area <input name="address" maxlength="160"></label>
+        <label>WhatsApp number (with country code) <input name="whatsapp_number" inputmode="tel" placeholder="923001234567"></label>
+        <label>Hours <input name="hours" maxlength="80"></label>
+        <label>Description <textarea name="description" rows="3" maxlength="700"></textarea></label>
+        <label>Shop photo <input id="photo" type="file" accept="image/*"></label>
+        <img id="photo-prev" class="photo-prev" alt="" hidden>
+        <button type="submit">Save shop details</button>
+        <small class="hint">The photo is shrunk in your browser before upload. The shop page shows only these details and the catalog, never customers or udhaar.</small>
+      </form>
+      <div>
+        <div class="poster card" id="poster">
+          <h2 id="pname">Shop</h2>
+          <div class="muted" id="paddr"></div>
+          <div id="qr"></div>
+          <div><b>Scan to order on WhatsApp</b><br><span dir="rtl" lang="ur">واٹس ایپ پر آرڈر کریں</span></div>
+          <small id="qr-note" class="muted"></small>
+        </div>
+        <div class="actions"><button type="button" id="print">🖨 Print QR poster</button>
+          <a class="ghost" id="open-store" href="/store" target="_blank"><button type="button" class="ghost">Open shop page</button></a></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:1rem">
+      <div class="row spread"><h2>2 · Google Maps listing (draft for the owner)</h2><span class="chip warn">Owner publishes &amp; verifies</span></div>
+      <p class="hint">Copy the details into Google Business Profile, then follow Google's verification steps.</p>
+      <div id="gbp"></div>
+      <h3 style="margin-top:.8rem">Photos to upload</h3><ul id="photos"></ul>
+      <h3>Steps</h3><ol id="steps"></ol>
+      <a id="gbp-open" target="_blank" rel="noopener"><button type="button">Open Google Business Profile →</button></a>
+    </div>
+  </main>
+  <div id="toast" role="status"></div>
+  <script src="/static/vendor/qrcode.min.js"></script>
+  <script>
+  (() => {
+    const $ = (s) => document.querySelector(s);
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const toast = (m, k = "") => { const t = $("#toast"); t.textContent = m; t.className = "show " + k; setTimeout(() => t.className = "", 3500); };
+    const base = encodeURIComponent(location.origin);
+    let photo = "";
+    async function api(method, path, body) {
+      const r = await fetch(path, { method, headers: body ? {"Content-Type": "application/json"} : {}, body: body ? JSON.stringify(body) : undefined });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error || r.statusText); return d;
+    }
+    async function load() {
+      const p = await api("GET", "/api/profile");
+      for (const k of ["shop_name", "category", "address", "whatsapp_number", "hours", "description"]) $("#pf").elements[k].value = p[k] || "";
+      photo = p.photo || ""; showPhoto();
+      const s = await api("GET", "/api/public/storefront?base=" + base);
+      $("#pname").textContent = s.profile.shop_name; $("#paddr").textContent = s.profile.address;
+      const target = s.links.whatsapp_order_url || s.links.storefront_url;
+      $("#qr").innerHTML = "";
+      if (window.QRCode) new QRCode($("#qr"), { text: target, width: 200, height: 200 });
+      else $("#qr").innerHTML = `<div class="mono">${esc(target)}</div>`;
+      $("#qr-note").textContent = s.links.whatsapp_order_url ? "Opens a WhatsApp chat with the shop" : "Add a WhatsApp number to point the QR at WhatsApp (now: shop page)";
+      const g = await api("GET", "/api/profile/google-draft?base=" + base);
+      $("#gbp").innerHTML = g.fields.map((f, i) => `<div class="field"><b>${esc(f.name)}</b><div class="v"><span>${esc(f.value)}</span>
+        <button type="button" class="ghost small" data-copy="${i}">Copy</button></div></div>`).join("");
+      $("#gbp").onclick = async (e) => {
+        const b = e.target.closest("[data-copy]");
+        if (!b) return;
+        try {
+          await navigator.clipboard.writeText(g.fields[+b.dataset.copy].value);
+          toast("Copied");
+        } catch {
+          toast("Select the field text and copy it manually.", "error");
+        }
+      };
+      $("#photos").innerHTML = g.photo_checklist.map((x) => `<li>${esc(x)}</li>`).join("");
+      $("#steps").innerHTML = g.steps.map((x) => `<li>${esc(x)}</li>`).join("");
+      $("#gbp-open").href = g.create_url;
+    }
+    function showPhoto() { const i = $("#photo-prev"); i.hidden = !photo; if (photo) i.src = photo; }
+    $("#photo").onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const button = $("#pf button[type=submit]");
+      const url = URL.createObjectURL(f);
+      button.disabled = true;
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const canvas = document.createElement("canvas");
+        const limit = 390000;
+        for (const size of [900, 650, 450]) {
+          const scale = Math.min(1, size / Math.max(img.width, img.height));
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          const rendered = canvas.toDataURL("image/jpeg", 0.75);
+          if (rendered.length <= limit) { photo = rendered; showPhoto(); return; }
+        }
+        toast("Choose a smaller photo.", "error");
+      } catch {
+        toast("This photo could not be opened.", "error");
+      } finally {
+        URL.revokeObjectURL(url);
+        button.disabled = false;
+      }
+    };
+    $("#pf").onsubmit = async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData($("#pf")).entries()); body.photo = photo;
+      try { await api("POST", "/api/profile", body); await load(); toast("Saved - shop page, QR and Google draft updated"); }
+      catch (err) { toast(err.message, "error"); }
+    };
+    $("#print").onclick = () => window.print();
+    load().catch((e) => toast(e.message, "error"));
+  })();
+  </script>
+</body>
+</html>

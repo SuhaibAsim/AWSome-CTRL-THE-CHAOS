@@ -9,7 +9,7 @@ import json
 import re
 from typing import Dict, List, Optional
 
-from . import MANIFEST_SCHEMA_VERSION, outbound
+from . import MANIFEST_SCHEMA_VERSION, outbound, reply_language
 from .errors import Conflict, NotFound, ValidationError
 from .ledger import balance, post_delivery_credit
 from .manifest import get_publisher
@@ -267,10 +267,15 @@ def mark_delivered(store: Store, order_id: int, rider_id: Optional[str] = None) 
             if posted_id:
                 bal = balance(c, row["customer_id"])
                 amount = int(row["subtotal_pkr"]) + int(row["delivery_fee_pkr"] or 0)
+                if reply_language.prefers_english(c, row["customer_id"]):
+                    message = (f"Order #{order_id} was delivered. We added {rs(amount)} to your balance. "
+                               f"Your balance is {rs(bal)}. Thank you!")
+                else:
+                    message = (f"Order #{order_id} deliver ho gaya. {rs(amount)} aap ke khata mein likh diye. "
+                               f"Khata balance: {rs(bal)}. Shukriya!")
                 outbound.create_draft(
                     store, c, recipient=row["customer_id"], recipient_kind="customer", kind="khata_update",
-                    body=(f"Order #{order_id} deliver ho gaya. {rs(amount)} aap ke khata mein likh diye. "
-                          f"Khata balance: {rs(bal)}. Shukriya!"),
+                    body=message,
                     order_id=order_id, supersede=False,
                 )
         remaining = c.execute("SELECT COUNT(*) FROM orders WHERE run_id=? AND status != 'delivered'",

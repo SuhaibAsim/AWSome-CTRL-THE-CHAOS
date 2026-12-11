@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Owner dashboard - Mohalla Run</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 1rem; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .7rem; }
+    .kpi { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: .8rem; box-shadow: var(--shadow); }
+    .kpi .n { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .kpi .l { color: var(--muted); font-size: .82rem; }
+    .q { font-size: .8rem; text-transform: uppercase; letter-spacing: .4px; color: var(--brand); margin: 1.1rem 0 .5rem; font-weight: 800; }
+    .navlinks a { color: #fff; margin-right: 1rem; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header class="topbar"><div class="brand"><div class="logo">📊</div><div><h1>Owner dashboard</h1>
+    <p>One system: chat order → stock → delivery run → khata. No re-typing.</p></div><span class="badge synthetic">Demo · synthetic data</span></div>
+    <nav class="tabs navlinks"><a href="/#shop">← Shop queue</a><a href="/online">Get online</a><a href="/store" target="_blank">Shop page</a></nav>
+  </header>
+  <main class="wrap" id="dash">Loading…</main>
+  <script>
+  (() => {
+    const $ = (s) => document.querySelector(s);
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const rs = (n) => "Rs " + Number(n || 0).toLocaleString("en-US");
+    const kpi = (n, l, warn) => `<div class="kpi"><div class="n" style="${warn ? "color:var(--danger)" : ""}">${n}</div><div class="l">${esc(l)}</div></div>`;
+    async function render() {
+      const d = await (await fetch("/api/owner/dashboard")).json();
+      const o = d.overdue_work, m = d.money;
+      $("#dash").innerHTML = `
+        <div class="q">One system, no double entry</div><div class="kpis">
+          ${kpi(d.one_system.orders_captured_from_chat, "orders captured straight from chat")}
+          ${kpi(d.one_system.retyped_into_other_systems, "orders re-typed into another system")}
+          ${kpi(d.today.orders, "orders today")}</div>
+        <div class="q">Am I making money?</div><div class="kpis">
+          ${kpi(rs(m.sales_pkr), "item sales (confirmed, assigned and delivered)")}
+          ${kpi(rs(m.estimated_gross_margin_pkr) + ` <small>(${m.margin_pct}%)</small>`, "estimated gross margin (sample costs)")}
+          ${kpi(rs(m.cash_with_riders_pkr), "cash to collect on assigned stops")}
+          ${kpi(rs(m.delivery_savings_for_customers_pkr), "delivery money saved by shared runs")}</div>
+        <div class="q">What needs attention?</div><div class="kpis">
+          ${kpi(o.messages_awaiting_approval, "customer messages waiting for your approval", o.messages_awaiting_approval)}
+          ${kpi(o.udhaar_requests_to_decide, "udhaar requests to decide", o.udhaar_requests_to_decide)}
+          ${kpi(o.orders_needing_clarification, "orders waiting on the customer")}
+          ${kpi(o.confirmed_orders_without_a_run, "confirmed orders without a rider", o.confirmed_orders_without_a_run)}
+          ${kpi(rs(d.udhaar.outstanding_pkr), "udhaar outstanding")}
+          ${kpi(d.udhaar.overdue.length, `udhaar accounts older than ${d.udhaar.overdue_days} days`, d.udhaar.overdue.length)}</div>
+        <div class="q">What stock is running low?</div>
+        <div class="card">${d.stock.low_stock.length ? d.stock.low_stock.map((s) => `<span class="chip warn">${esc(s.name)}: ${s.left} ${esc(s.unit)} left</span>`).join(" ") : "Nothing below the reorder level."}</div>
+        <p class="hint">${esc(d.label)} · as of ${esc(d.as_of)}</p>`;
+    }
+    render(); setInterval(render, 4000);
+  })();
+  </script>
+</body>
+</html>

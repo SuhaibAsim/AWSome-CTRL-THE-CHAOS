@@ -277,8 +277,41 @@
   }
 
   // ------------------------------------------------------------------ shop
+  function renderPaymentClaims(claims) {
+    const labels = {
+      missing_reference: "Awaiting provider or reference",
+      not_found: "No matching merchant record yet",
+      matched: "Matched and applied",
+      reference_used: "Reference already used",
+      record_found: "Merchant record found",
+    };
+    paint("#payment-claims", claims, () => claims.map((claim) => {
+      const options = claim.expected_orders.map((order) => {
+        const exact = claim.merchant_amount_paisa === order.total_pkr * 100;
+        return `<option value="${order.order_id}" ${exact ? "" : "disabled"}>
+          Order #${order.order_id} · ${rs(order.total_pkr)}${exact ? "" : " (amount mismatch)"}</option>`;
+      }).join("");
+      const canApply = claim.status === "record_found" &&
+        claim.expected_orders.some((order) => claim.merchant_amount_paisa === order.total_pkr * 100);
+      return `<article class="card payment-claim">
+        <div class="row spread"><b>${esc(claim.provider === "jazzcash" ? "JazzCash" :
+          claim.provider === "easypaisa" ? "Easypaisa" : "Payment claim")}
+          ${esc(claim.reference || "")}</b><span class="chip">${labels[claim.status]}</span></div>
+        <p class="hint">${claim.screenshot_received ? "WhatsApp screenshot received" : "Reference only"}
+          ${claim.source === "synthetic" ? " · Synthetic demo record" : ""}
+          ${claim.merchant_amount_paisa == null ? "" : " · Merchant credit " + rs(claim.merchant_amount_paisa / 100)}
+          ${claim.status === "matched" ? " · Order #" + claim.order_id : ""}</p>
+        ${claim.status === "record_found" && !canApply ?
+          "<p>Amount differs, or there is no eligible order with a finalized total for this sender.</p>" : ""}
+        ${canApply ? `<div class="actions"><label>Match to <select aria-label="Order to match">${options}</select></label>
+          <button data-action="apply-payment" data-message="${esc(claim.message_id)}">Apply exact match</button></div>` : ""}
+      </article>`;
+    }).join("") || '<div class="empty">No payment claims to review.</div>');
+  }
+
   async function renderShop() {
-    const d = await api("GET", "/api/shop");
+    const [d, payments] = await Promise.all([api("GET", "/api/shop"), api("GET", "/api/payments")]);
+    renderPaymentClaims(payments.claims);
     const count = $("#draft-count");
     count.hidden = !d.drafts.length;
     count.textContent = d.drafts.length;
@@ -455,6 +488,11 @@
         return;
       }
       case "discard-draft": return act(() => api("POST", `/api/drafts/${id}/discard`), "Draft discarded");
+      case "apply-payment": {
+        const select = btn.closest(".payment-claim").querySelector("select");
+        return act(() => api("POST", `/api/payments/claims/${encodeURIComponent(btn.dataset.message)}/apply`,
+          { order_id: Number(select.value) }), "Payment reference applied to the order");
+      }
       case "approve-run": {
         const sel = document.querySelector(`select[data-rider-for="${CSS.escape(btn.dataset.proposal)}"]`);
         const orderIds = btn.dataset.orders.split(",").map(Number);
@@ -491,6 +529,23 @@
     if (!text) return;
     $("#msg").value = "";
     sendMessage(text);
+  });
+  $("#merchant-payment-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const form = ev.currentTarget;
+    const fields = Object.fromEntries(new FormData(form));
+    if (await act(() => api("POST", "/api/payments/merchant-records", fields), "Merchant credit saved")) {
+      form.reset();
+    }
+  });
+  $("#sample-payment-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const form = ev.currentTarget;
+    const fields = Object.fromEntries(new FormData(form));
+    fields.order_id = Number(fields.order_id);
+    if (await act(() => api("POST", "/api/payments/sample-claims", fields), "Synthetic receipt claim added")) {
+      form.reset();
+    }
   });
   $("#msg").addEventListener("keydown", (ev) => {
     if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); $("#composer").requestSubmit(); }

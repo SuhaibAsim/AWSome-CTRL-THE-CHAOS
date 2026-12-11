@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shop</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    .wrap { max-width: 760px; margin: 0 auto; padding: 1rem; }
+    .hero { background: #fff; border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); }
+    .hero img { width: 100%; max-height: 260px; object-fit: cover; display: block; }
+    .hero .body { padding: 1rem; }
+    .cta { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .8rem; }
+    .cta a { text-decoration: none; }
+    .wa { background: #25d366; }
+    .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .6rem; margin-top: 1rem; }
+    .item { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: .7rem; }
+    .item .price { font-weight: 800; font-size: 1.05rem; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="row spread" style="margin-bottom:.6rem"><span class="badge synthetic">Demo shop · synthetic data</span></div>
+    <div class="hero"><img id="photo" alt="" hidden><div class="body">
+      <h1 id="name">…</h1><div class="muted" id="cat"></div>
+      <div class="facts" style="margin-top:.5rem"><span class="chip" id="addr"></span><span class="chip" id="hours"></span></div>
+      <p id="desc"></p>
+      <div class="cta" id="cta"></div>
+      <p class="hint" id="delivery"></p>
+    </div></div>
+    <h2 style="margin-top:1.2rem">Prices today</h2>
+    <div class="items" id="items"></div>
+  </main>
+  <script>
+  (async () => {
+    const $ = (s) => document.querySelector(s);
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const s = await (await fetch("/api/public/storefront?base=" + encodeURIComponent(location.origin))).json();
+    const p = s.profile;
+    document.title = p.shop_name;
+    $("#name").textContent = p.shop_name; $("#cat").textContent = p.category;
+    $("#addr").textContent = "📍 " + p.address; $("#hours").textContent = "🕘 " + p.hours; $("#desc").textContent = p.description;
+    if (p.photo) { $("#photo").src = p.photo; $("#photo").hidden = false; }
+    $("#cta").innerHTML = (s.links.whatsapp_order_url
+        ? `<a href="${esc(s.links.whatsapp_order_url)}" target="_blank" rel="noopener"><button class="wa">💬 Order on WhatsApp</button></a>`
+        : `<span class="hint">The shop has yet to add a WhatsApp ordering number.</span>`)
+      + `<a href="${esc(s.links.maps_search_url)}" target="_blank" rel="noopener"><button class="ghost">📍 Find on Google Maps</button></a>`;
+    $("#delivery").textContent = `We deliver to ${s.zones.join(" · ")}. Private delivery Rs ${s.delivery.private_fee_pkr}; shared neighbourhood runs cost less.`;
+    $("#items").innerHTML = s.items.map((i) => `<div class="item"><b>${esc(i.name)}</b> <span class="ur" dir="rtl" lang="ur">${esc(i.name_ur)}</span>
+      <div class="muted">${esc(i.name_en)}</div><div class="price">Rs ${i.price_pkr} <small class="muted">/ ${esc(i.unit)}</small></div>
+      <span class="chip ${i.in_stock ? "ok" : "danger"}">${i.in_stock ? "In stock" : "Out of stock"}</span></div>`).join("");
+  })();
+  </script>
+</body>
+</html>

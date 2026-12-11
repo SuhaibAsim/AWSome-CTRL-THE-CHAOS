@@ -62,7 +62,9 @@ Otherwise items create a new order. Text with no order content creates a "how to
 }
 ```
 
-`action` ∈ `order_created | order_updated | acknowledged | not_understood`.
+`action` ∈ `order_created | order_updated | acknowledged | not_understood | language_changed | support_requested`.
+Customers can send "talk to me in English" or "reply in Roman Urdu" to set their reply language.
+The preference carries over to future drafts, and repeated unrecognized messages do not queue the same greeting.
 Errors: `400` (missing or oversized fields), `500` (unexpected). Error bodies are `{"error": "..."}`.
 
 Prices, stock and totals are **always** computed from `sample_data/catalog.json` in code. The AI parser

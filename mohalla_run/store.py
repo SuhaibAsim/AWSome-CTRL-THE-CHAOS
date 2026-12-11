@@ -25,6 +25,10 @@ CREATE TABLE IF NOT EXISTS customers (
   synthetic INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS customer_reply_preferences (
+  customer_id TEXT PRIMARY KEY,
+  language TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS inbound_messages (
   message_id TEXT PRIMARY KEY,
   customer_id TEXT NOT NULL,
@@ -32,6 +36,25 @@ CREATE TABLE IF NOT EXISTS inbound_messages (
   received_at TEXT NOT NULL,
   order_id INTEGER,
   result_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_inbound_customer ON inbound_messages(customer_id);
+CREATE TABLE IF NOT EXISTS payment_claims (
+  message_id TEXT PRIMARY KEY,
+  customer_id TEXT NOT NULL,
+  media_id TEXT,
+  provider TEXT,
+  reference TEXT,
+  received_at TEXT NOT NULL,
+  superseded_by TEXT
+);
+CREATE TABLE IF NOT EXISTS merchant_payment_records (
+  provider TEXT NOT NULL,
+  reference TEXT NOT NULL,
+  amount_paisa INTEGER NOT NULL CHECK (amount_paisa > 0),
+  source TEXT NOT NULL,
+  claim_message_id TEXT UNIQUE,
+  order_id INTEGER UNIQUE,
+  PRIMARY KEY (provider, reference)
 );
 CREATE TABLE IF NOT EXISTS orders (
   order_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -132,7 +155,8 @@ CREATE INDEX IF NOT EXISTS idx_drafts_status ON drafts(status);
 CREATE INDEX IF NOT EXISTS idx_ledger_customer ON ledger_entries(customer_id);
 """
 
-TABLES = ["meta", "stock", "customers", "inbound_messages", "orders", "order_lines", "drafts", "runs",
+TABLES = ["meta", "stock", "customer_reply_preferences", "customers", "inbound_messages", "orders", "order_lines", "drafts", "runs",
+          "payment_claims", "merchant_payment_records",
           "ledger_entries", "events"]
 
 

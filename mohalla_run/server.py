@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, List, Optional, Tuple
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import demo, ledger, orders, outbound, runs, views
+from . import demo, extras, ledger, orders, outbound, payments, runs, views
 from .config import STATIC_DIR, Settings
 from .errors import MohallaError
 from .intake import intake_message
@@ -20,6 +20,7 @@ from .store import Store
 
 Route = Tuple[str, "re.Pattern[str]", Callable]
 MAX_BODY = 256 * 1024
+MAX_PROFILE_BODY = 640 * 1024
 
 
 def build_routes(store: Store) -> List[Route]:
@@ -35,6 +36,14 @@ def build_routes(store: Store) -> List[Route]:
             source=body_get(b, "source", "api") or "api")),
         ("GET", r"/api/inbox/(?P<cid>[^/]+)", lambda m, q, b: views.customer_thread(store, unquote(m["cid"]))),
         ("GET", r"/api/shop", lambda m, q, b: views.shop_dashboard(store)),
+        ("GET", r"/api/payments", lambda m, q, b: payments.claim_queue(store)),
+        ("POST", r"/api/payments/sample-claims", lambda m, q, b: payments.sample_claim(
+            store, body_get(b, "order_id"), body_get(b, "provider"), body_get(b, "reference"))),
+        ("POST", r"/api/payments/merchant-records", lambda m, q, b: payments.record_merchant_payment(
+            store, body_get(b, "provider"), body_get(b, "reference"), body_get(b, "amount_pkr"),
+            body_get(b, "source"))),
+        ("POST", r"/api/payments/claims/(?P<id>[^/]+)/apply", lambda m, q, b: payments.apply_claim(
+            store, unquote(m["id"]), body_get(b, "order_id"))),
         ("GET", r"/api/orders/(?P<id>\d+)", lambda m, q, b: _order(store, int(m["id"]))),
         ("POST", r"/api/orders/(?P<id>\d+)/credit", lambda m, q, b: orders.set_credit_decision(
             store, int(m["id"]), body_get(b, "decision", ""))),
@@ -67,7 +76,8 @@ def build_routes(store: Store) -> List[Route]:
         ("POST", r"/api/demo/seed-neighbors", lambda m, q, b: demo.seed_neighbors(store, int(body_get(b, "order_id", 0)))),
         ("POST", r"/api/demo/reset", lambda m, q, b: demo.reset_demo(store)),
     ]
-    return [(method, re.compile("^" + pattern + "$"), fn) for method, pattern, fn in routes]
+    return [(method, re.compile("^" + pattern + "$"), fn)
+            for method, pattern, fn in routes + extras.routes(store)]
 
 
 def _rider_safe_delivery(result: dict) -> dict:
@@ -100,9 +110,12 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _body(self) -> dict:
-        length = int(self.headers.get("Content-Length") or 0)
-        if length > MAX_BODY:
+    def _body(self, limit: int = MAX_BODY) -> dict:
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError as exc:
+            raise MohallaError("Invalid Content-Length") from exc
+        if length < 0 or length > limit:
             raise MohallaError("Request body too large")
         if not length:
             return {}
@@ -126,7 +139,8 @@ class Handler(BaseHTTPRequestHandler):
             match = pattern.match(path)
             if match:
                 try:
-                    body = self._body() if method == "POST" else {}
+                    limit = MAX_PROFILE_BODY if path == "/api/profile" else MAX_BODY
+                    body = self._body(limit) if method == "POST" else {}
                     result = fn(match.groupdict(), parse_qs(url.query), body)
                     return self._send(200, result)
                 except MohallaError as exc:
@@ -139,6 +153,7 @@ class Handler(BaseHTTPRequestHandler):
     def _static(self, path: str) -> None:
         if path in ("/", "/index.html", "/rider", "/shop", "/inbox", "/khata"):
             path = "/index.html"
+        path = {"/online": "/online.html", "/store": "/store.html", "/owner": "/owner.html"}.get(path, path)
         if path.startswith("/static/"):
             path = path[len("/static"):]
         target = (STATIC_DIR / unquote(path).lstrip("/")).resolve()

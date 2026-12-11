@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 from typing import Optional
 
-from . import INTAKE_CONTRACT_VERSION, outbound
+from . import INTAKE_CONTRACT_VERSION, outbound, reply_language
 from .ai_parser import AIParser
 from .errors import ValidationError
 from .orders import (create_order, ensure_customer, get_order, help_text, open_order_for, order_view,
@@ -79,12 +79,37 @@ def intake_message(store: Store, message_id: str, customer_id: str, text: str, *
             return result
 
         customer = ensure_customer(store, c, customer_id)
-        parse = parse_text(store, text)
+        language = reply_language.requested_language(text)
+        repetition = reply_language.reports_repetition(text)
+        parse = ParseResult(parser="conversation") if language or repetition else parse_text(store, text)
         open_row = None if force_new_order else open_order_for(store, c, customer_id)
         draft_ids = []
         order_id: Optional[int] = None
 
-        if open_row is not None and (parse.has_any_field() or parse.affirmation):
+        if language:
+            action = "language_changed"
+            reply_language.save_language(c, customer_id, language)
+            c.execute(
+                "UPDATE drafts SET status='superseded', decided_at=? "
+                "WHERE recipient=? AND status='draft' AND kind='help'",
+                (store.stamp(), customer_id),
+            )
+            if open_row is not None:
+                order_id = open_row["order_id"]
+                did = refresh_customer_draft(store, c, order_id)
+                if did:
+                    draft_ids.append(did)
+            else:
+                body = (
+                    "Of course, I’ll reply in English. What groceries would you like? "
+                    "Please include the quantity, street and preferred delivery time."
+                    if language == "en" else
+                    "Theek hai, main Roman Urdu mein jawab doon ga. Aap ko kya chahiye?"
+                )
+                draft_ids.append(outbound.create_draft(
+                    store, c, recipient=customer_id, recipient_kind="customer", kind="help", body=body,
+                ))
+        elif open_row is not None and (parse.has_any_field() or parse.affirmation):
             order_id = open_row["order_id"]
             if parse.affirmation and not parse.has_any_field():
                 action = "acknowledged"
@@ -102,9 +127,25 @@ def intake_message(store: Store, message_id: str, customer_id: str, text: str, *
             if did:
                 draft_ids.append(did)
         else:
-            action = "not_understood"
-            draft_ids.append(outbound.create_draft(store, c, recipient=customer_id, recipient_kind="customer",
-                                                   kind="help", body=help_text(store)))
+            previous = c.execute(
+                "SELECT result_json FROM inbound_messages WHERE customer_id=? ORDER BY rowid DESC LIMIT 1",
+                (customer_id,),
+            ).fetchone()
+            last_action = json.loads(previous["result_json"]).get("action") if previous else None
+            action = "support_requested" if repetition else "not_understood"
+            if (repetition and last_action != "support_requested") or (
+                not repetition and last_action not in {"not_understood", "support_requested", "language_changed"}
+            ):
+                english = reply_language.prefers_english(c, customer_id)
+                if repetition:
+                    body = ("I was repeating the ordering instructions. Tell me what you need help with "
+                            "and the shopkeeper can review your message." if english else
+                            "Main order ki hidayat dobara bhej raha tha. Bata dein kis cheez mein madad chahiye.")
+                else:
+                    body = help_text(store, english=english)
+                draft_ids.append(outbound.create_draft(
+                    store, c, recipient=customer_id, recipient_kind="customer", kind="help", body=body,
+                ))
 
         view = order_view(store, c, get_order(c, order_id)) if order_id else None
         result = {

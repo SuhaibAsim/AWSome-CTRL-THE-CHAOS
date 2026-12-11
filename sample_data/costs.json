@@ -1,0 +1,10 @@
+{
+  "_label": "SYNTHETIC SAMPLE DATA - illustrative purchase (cost) prices used only to estimate gross margin in the owner dashboard.",
+  "low_stock_fraction": 0.25,
+  "overdue_udhaar_days": 7,
+  "cost_pkr": {
+    "ATTA": 125, "DOODH": 195, "CHEENI": 150, "CHAWAL": 340, "DAAL_MASOOR": 285, "DAAL_CHANA": 265,
+    "OIL": 515, "GHEE": 495, "ANDAY": 320, "BREAD": 140, "CHAI": 400, "NAMAK": 48, "PYAZ": 100,
+    "TAMATAR": 125, "ALOO": 75, "DAHI": 210, "SABUN": 110
+  }
+}

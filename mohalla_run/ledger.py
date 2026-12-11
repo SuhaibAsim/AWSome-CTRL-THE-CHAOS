@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from . import outbound
+from . import outbound, reply_language
 from .errors import NotFound, ValidationError
 from .orders import rs
 from .store import Store
@@ -66,9 +66,13 @@ def record_repayment(store: Store, customer_id: str, amount_pkr, note: str, idem
              store.stamp(), actor),
         )
         new_balance = balance(c, customer_id)
+        if reply_language.prefers_english(c, customer_id):
+            message = f"Thank you. We received {rs(amount)}. Your remaining balance is {rs(new_balance)}."
+        else:
+            message = f"Shukriya! {rs(amount)} wusool ho gaye. Aap ka khata balance ab {rs(new_balance)} hai."
         outbound.create_draft(
             store, c, recipient=customer_id, recipient_kind="customer", kind="khata_update",
-            body=f"Shukriya! {rs(amount)} wusool ho gaye. Aap ka khata balance ab {rs(new_balance)} hai.",
+            body=message,
             supersede=False,
         )
         store.log_event("repayment", f"{actor} recorded {rs(amount)} repayment from {cust['display_name']} "
