@@ -13,7 +13,7 @@ which updates live from the same API the WhatsApp webhook uses. All data is synt
 | 1:05 | Tap **2 · Shared slot** on the phone | The savings panel shows the shared fee. |
 | 1:15 | **Approve udhaar**, then **Confirm** | "Credit is never automatic. The owner decides." |
 | 1:30 | **+ Add 2 neighbours** | Pins appear in Gali 3 and Gali 5. The savings bars animate: **Rs 450 → Rs 210, Rs 240 saved**. |
-| 1:50 | **Approve run** (rider Imran) | The route draws and the scooter rides. Point at the manifest chip: **☁️ stored on Amazon S3**, then **Open** to show it read back from S3. |
+| 1:50 | **Approve run** (rider Imran) | The route draws and the scooter rides. Select **Open** to show the manifest. In live S3 mode, show the S3 reference and readback. In local mode, the manifest is a local demo file. |
 | 2:15 | **Mark delivered** on the judge's stop | The pipeline goes fully green. The khata shows **one** Rs 570 entry. "The rider's screen never shows udhaar." |
 | 2:35 | **♻️ Replay WhatsApp message**, then **♻️ Tap delivered again** | "WhatsApp retries and double taps are ignored: no duplicate order, no double charge." |
 | 2:50 | Point at the top KPIs | "Typed once, re-typed zero times. Stock, delivery and the khata all come from one record." |

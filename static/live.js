@@ -541,7 +541,8 @@
     b.disabled = true;
     try {
       switch (b.dataset.a) {
-        case "draft": await act(() => api("POST", `/api/drafts/${id}/approve`, {}), "✅ Approved by the owner → delivered to WhatsApp"); break;
+        case "draft": await act(() => api("POST", `/api/drafts/${id}/approve`, {}),
+          S.boot.modes.outbound === "demo" ? "✅ Approved by the owner · shown in the simulator" : "✅ Approved · waiting for a WhatsApp sender"); break;
         case "credit": await act(() => api("POST", `/api/orders/${id}/credit`, { decision: b.dataset.d }),
           b.dataset.d === "approve" ? "🤝 Udhaar approved explicitly by the owner" : "Udhaar declined → cash on delivery"); break;
         case "confirm": await act(() => api("POST", `/api/orders/${id}/confirm`), "📦 Confirmed · stock reserved"); break;
