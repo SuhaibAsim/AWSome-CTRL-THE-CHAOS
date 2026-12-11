@@ -82,7 +82,7 @@ Demo inbox ───────┴─▶ intake_message(message_id, customer_id
 | `mohalla_run/orders.py` | pricing from catalog data, clarifications, reply merging, credit decision, confirm/cancel |
 | `mohalla_run/pricing.py` | labelled sample delivery pricing rule |
 | `mohalla_run/runs.py` | zone + slot grouping, run approval, rider-safe stops, delivery |
-| `mohalla_run/manifest.py` | **Manifest publisher contract**: local mode and S3 stub |
+| `mohalla_run/manifest.py` | **Manifest publisher contract**: local mode and private S3 |
 | `mohalla_run/outbound.py` | **Outbound drafts contract**: human approval before any customer message |
 | `mohalla_run/ledger.py` | append-only udhaar ledger, partial repayments, running balance |
 | `mohalla_run/views.py` | role-scoped read models (shop, customer thread, rider): the privacy boundary |
@@ -90,17 +90,24 @@ Demo inbox ───────┴─▶ intake_message(message_id, customer_id
 | `static/` | single-page UI: Inbox, Shop queue, Rider run, Khata (mobile-friendly, no build step) |
 | `sample_data/` | **synthetic** catalog (17 SKUs, PKR prices, stock), zones, customers, riders, pricing rule |
 
-## Integration points (for the Codex WhatsApp + S3 branch)
+## Optional live integrations
 
 Full details, payloads and the manifest schema are in **[docs/CONTRACTS.md](docs/CONTRACTS.md)**.
 
-* **Intake**: the WhatsApp webhook calls `intake_message(store, wamid, wa_id, text_body)` or
-  `POST /api/intake`. Duplicate `message_id`s are no-ops, so webhook retries are safe.
-* **Outbound**: with `OUTBOUND_MODE=whatsapp`, approved drafts wait at `GET /api/outbound/pending`.
-  The sender delivers them and calls `POST /api/outbound/<id>/sent`.
-* **Manifests**: implement `S3ManifestPublisher.publish()/open()` (private bucket, `s3://` refs) and set
-  `MANIFEST_PUBLISHER=s3`. A publish failure rolls back the run approval. **S3 is the single planned AWS
-  service.**
+**Amazon S3.** Install `boto3` with `python -m pip install boto3`. Set `MANIFEST_PUBLISHER=s3`,
+`S3_MANIFEST_BUCKET` and `AWS_REGION` in `.env`. Use a private bucket with Block Public Access on and AWS
+credentials from the standard SDK credential chain. The app identity needs `s3:PutObject` and `s3:GetObject`
+on the configured prefix only. Use a fresh `S3_MANIFEST_PREFIX` for each separate demo database to avoid
+reusing run IDs. Approve a run in Shop Queue, check its `s3://` reference and select **Open manifest** to
+verify server-side readback. A failed upload rolls back the local approval. S3 is the only AWS service.
+
+**WhatsApp intake.** Set `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` and `WHATSAPP_PHONE_NUMBER_ID`.
+Run `python -m mohalla_run.whatsapp` beside `python run.py` with the same `.env` and database.
+Forward only port 8001 through an HTTPS proxy or tunnel, and use its `/webhook/whatsapp` path as the
+Meta callback. Keep the app port private. Subscribe to the messages field for your test number.
+The webhook validates Meta's signature and filters by the configured business phone number ID.
+Use test accounts and synthetic order details. The sender is still pending, and the default
+`OUTBOUND_MODE=demo` shows approved replies in the demo inbox.
 
 ## Status: tested vs demo-only vs awaiting integration
 
@@ -119,8 +126,9 @@ Full details, payloads and the manifest schema are in **[docs/CONTRACTS.md](docs
 | Web UI end to end (headless Chromium click-through, no console errors) | ✅ Checked, not in the unit suite |
 | AI parser | ⚙️ Implemented; response handling tested with a mocked provider; **live call untested** (needs credentials) |
 | Demo inbox, "Add 2 seeded neighbors", "Reset demo data", group-post copy to clipboard | 🎭 **Demo-only** |
-| WhatsApp Cloud API webhook and sender | ⏳ **Awaiting integration** (Codex branch) |
-| S3 manifest storage (`S3ManifestPublisher`) | ⏳ **Awaiting integration** (Codex branch; stub raises a clear error) |
+| WhatsApp Cloud API intake | Signed HTTP fixtures tested locally. Live Meta delivery unverified. |
+| WhatsApp Cloud API outbound sender | Pending. Human-approved drafts are available locally. |
+| S3 manifest storage (`S3ManifestPublisher`) | SDK calls and readback tested with a mock. Live AWS unverified. |
 | Voice notes, Punjabi, Pashto | ❌ Not started (deferred until the core loop is solid) |
 
 ## Tests
@@ -129,7 +137,7 @@ Full details, payloads and the manifest schema are in **[docs/CONTRACTS.md](docs
 python -m unittest discover -s tests -v
 ```
 
-31 tests: the parser in all three scripts, the full acceptance demo at the service layer and again over
+34 tests: the parser in all three scripts, the full acceptance demo at the service layer and again over
 real HTTP, idempotency (replayed message, repeated delivery, double run approval, double repayment,
 double neighbor seeding), privacy checks on rider and group views, and the S3, WhatsApp and AI
 integration seams.

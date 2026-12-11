@@ -220,10 +220,10 @@ class BehaviourTests(unittest.TestCase):
         self.assertEqual(r["order"]["slot_start"], "2026-12-13T18:00")
 
 
-class IntegrationStubTests(unittest.TestCase):
-    def test_s3_publisher_is_an_explicit_stub(self):
+class IntegrationTests(unittest.TestCase):
+    def test_s3_publisher_requires_a_bucket(self):
         with self.assertRaises(IntegrationError):
-            S3ManifestPublisher("bucket").publish({"run_id": 1})
+            S3ManifestPublisher("").publish({"run_id": 1})
 
     def test_s3_mode_rolls_back_run_approval(self):
         t = TempStore(manifest_publisher="s3")

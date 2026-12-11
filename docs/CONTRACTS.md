@@ -1,13 +1,13 @@
 # Integration contracts
 
-This branch (`claude/core-app`) owns the core app. The WhatsApp Cloud API and AWS S3 work lives on a
-separate Codex branch and plugs in at exactly three points:
+The core app owns the order, rider and ledger logic. On the integration branch, the signed WhatsApp
+webhook and S3 manifest storage use the contracts below. The WhatsApp sender is pending.
 
 | # | Contract | Code | HTTP | This branch | Codex branch |
 |---|----------|------|------|-------------|--------------|
-| 1 | Inbound message intake | `mohalla_run/intake.py` → `intake_message()` | `POST /api/intake` | **Tested** (demo inbox + tests) | Call it from the WhatsApp webhook |
+| 1 | Inbound message intake | `mohalla_run/intake.py` → `intake_message()` | `POST /api/intake` | **Tested** (demo inbox + tests) | Signed WhatsApp webhook calls the same function |
 | 2 | Outbound drafts (human approval) | `mohalla_run/outbound.py` | `GET /api/outbound/pending`, `POST /api/outbound/<id>/sent` | **Tested** (`demo` and `whatsapp` modes) | Poll, send via Cloud API, mark sent |
-| 3 | Rider manifest publisher | `mohalla_run/manifest.py` → `ManifestPublisher` | `GET /api/manifests/open?ref=` | **Tested** in local mode; S3 is a stub | Implement `S3ManifestPublisher` |
+| 3 | Rider manifest publisher | `mohalla_run/manifest.py` → `ManifestPublisher` | `GET /api/manifests/open?ref=` | **Tested** in local mode | S3 publisher tested with an SDK mock |
 
 Nothing else needs to change on the Codex side: orders, pricing, runs and the ledger never call WhatsApp
 or AWS directly.
@@ -117,8 +117,8 @@ are accepted.
 **Local mode (this branch, DEMO):** writes `data/manifests/run-00001.json` and returns
 `local://manifests/run-00001.json`.
 
-**S3 mode (Codex branch, AWAITING INTEGRATION):** `S3ManifestPublisher` currently raises
-`IntegrationError`. Expected implementation:
+**S3 mode:** `S3ManifestPublisher` uses the optional Boto3 SDK and reports configuration or
+remote access failures as `IntegrationError`. Live AWS still needs verification.
 
 * `MANIFEST_PUBLISHER=s3`, `S3_MANIFEST_BUCKET`, `S3_MANIFEST_PREFIX` (default `manifests/`), `AWS_REGION`;
   credentials come from the standard AWS chain and are never committed
