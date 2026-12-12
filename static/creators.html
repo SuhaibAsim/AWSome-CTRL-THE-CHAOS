@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mohalla Creators · Mohalla Run</title>
+  <link rel="stylesheet" href="/static/live.css">
+  <style>
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 1rem 1.2rem 2rem; display: grid; gap: 1rem; grid-template-columns: 1.05fr 1fr; align-items: start; }
+    .hero { max-width: 1280px; margin: 0 auto; padding: .4rem 1.2rem 0; display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
+    .seg { display: inline-flex; background: rgba(255,255,255,.05); border: 1px solid var(--cc-line); border-radius: 999px; padding: 3px; }
+    .seg button { background: transparent; color: var(--cc-muted); font-weight: 700; font-size: .8rem; padding: .38rem .8rem; border-radius: 999px; }
+    .seg button.on { background: var(--cc-teal); color: #fff; }
+    .why { color: var(--cc-muted); font-size: .84rem; flex: 1 1 320px; }
+    .cr { display: grid; grid-template-columns: 64px 1fr; gap: .8rem; border: 1px solid var(--cc-line); border-radius: 16px; padding: .8rem .9rem; margin-bottom: .7rem;
+          background: rgba(255,255,255,.03); position: relative; }
+    .cr.top1 { border-color: rgba(37,211,102,.55); box-shadow: 0 0 0 1px rgba(37,211,102,.25), 0 10px 30px rgba(0,168,132,.12); }
+    .ring { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; position: relative; }
+    .ring::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #0b1a1c; }
+    .ring b { position: relative; z-index: 1; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+    .ring small { position: absolute; bottom: -1.15rem; left: 0; right: 0; text-align: center; font-size: .62rem; color: var(--cc-muted); }
+    .cr h3 { margin: 0; font-size: .98rem; display: flex; gap: .45rem; align-items: center; flex-wrap: wrap; }
+    .cr .meta { color: var(--cc-muted); font-size: .78rem; margin: .15rem 0 .35rem; }
+    .vd { font-size: .66rem; font-weight: 800; padding: .1rem .45rem; border-radius: 999px; }
+    .vd.best { background: rgba(37,211,102,.16); color: #7cf0b0; } .vd.good { background: rgba(95,180,255,.15); color: #a9d4ff; } .vd.weak { background: rgba(255,255,255,.08); color: var(--cc-muted); }
+    .cr ul { margin: .2rem 0 .45rem; padding-left: 1.05rem; font-size: .83rem; line-height: 1.55; }
+    .parts { display: grid; grid-template-columns: repeat(4, 1fr); gap: .45rem; margin: .2rem 0 .5rem; }
+    .parts div { font-size: .62rem; color: var(--cc-muted); text-transform: uppercase; letter-spacing: .4px; }
+    .parts i { display: block; height: 5px; border-radius: 999px; background: #0c1a1c; border: 1px solid var(--cc-line); margin-top: .2rem; overflow: hidden; }
+    .parts i span { display: block; height: 100%; background: linear-gradient(90deg, var(--cc-teal), var(--cc-green)); }
+    .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+    .form { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)) auto; gap: .5rem; align-items: end; margin-top: .55rem; padding: .6rem;
+            border: 1px dashed rgba(246,180,69,.45); border-radius: 12px; background: rgba(246,180,69,.06); }
+    .form label { font-size: .66rem; color: var(--cc-muted); text-transform: uppercase; letter-spacing: .4px; display: grid; gap: .2rem; }
+    .form input, .form select { background: #0b1a1c; color: var(--cc-ink); border: 1px solid var(--cc-line); border-radius: 8px; padding: .4rem .5rem; font: inherit; font-size: .85rem; }
+    .form .hint { grid-column: 1 / -1; font-size: .74rem; color: #ffd58f; }
+    .st { font-size: .72rem; font-weight: 800; padding: .12rem .5rem; border-radius: 999px; white-space: nowrap; }
+    .s-awaiting_approval { background: rgba(246,180,69,.15); color: #ffd58f; } .s-live { background: rgba(37,211,102,.15); color: #7cf0b0; }
+    .s-ended { background: rgba(95,180,255,.15); color: #a9d4ff; } .s-cancelled { background: rgba(255,255,255,.08); color: var(--cc-muted); }
+    .camp { border: 1px solid var(--cc-line); border-radius: 16px; padding: .85rem .9rem; margin-bottom: .8rem; background: rgba(255,255,255,.03); }
+    .camp .ch { display: flex; gap: .6rem; align-items: center; }
+    .camp .av { font-size: 1.5rem; }
+    .camp .ch small { display: block; color: var(--cc-muted); font-size: .76rem; }
+    .camp .ch .st { margin-left: auto; }
+    .codebar { display: flex; gap: .6rem; align-items: center; margin: .6rem 0; flex-wrap: wrap; font-size: .8rem; color: var(--cc-muted); }
+    .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 800; letter-spacing: 2px; font-size: 1.02rem; color: #2e1d00;
+            background: linear-gradient(90deg, #ffd58f, var(--cc-amber)); padding: .25rem .6rem; border-radius: 8px; }
+    .proposal { white-space: pre-wrap; font-size: .82rem; line-height: 1.5; background: #0b1a1c; border: 1px solid var(--cc-line); border-radius: 10px; padding: .6rem .7rem; margin: .4rem 0 .6rem; }
+    .roi { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; margin: .5rem 0; }
+    .roi div { background: #0b1a1c; border: 1px solid var(--cc-line); border-radius: 10px; padding: .4rem .55rem; }
+    .roi b { display: block; font-size: 1rem; font-variant-numeric: tabular-nums; }
+    .roi span { font-size: .62rem; color: var(--cc-muted); text-transform: uppercase; letter-spacing: .4px; }
+    .roi .pos b { color: var(--cc-green); } .roi .neg b { color: #ffb3b3; }
+    .pb { height: 12px; background: #0c1a1c; border: 1px solid var(--cc-line); border-radius: 999px; overflow: hidden; margin: .55rem 0 .3rem; position: relative; }
+    .pb div { height: 100%; background: linear-gradient(90deg, var(--cc-teal), var(--cc-green)); border-radius: 999px; transition: width .6s; }
+    .pb.proj div { background: repeating-linear-gradient(45deg, rgba(179,139,250,.75) 0 8px, rgba(179,139,250,.45) 8px 16px); }
+    .note { font-size: .78rem; color: var(--cc-muted); line-height: 1.5; }
+    .ol { margin: .5rem 0 .2rem; font-size: .82rem; }
+    .ol div { display: grid; grid-template-columns: auto 1fr auto auto; gap: .5rem; padding: .3rem 0; border-bottom: 1px dashed var(--cc-line); align-items: center; }
+    .new { font-size: .62rem; font-weight: 800; color: #2e1d00; background: var(--cc-green); padding: .05rem .35rem; border-radius: 6px; }
+    .link { display: grid; grid-template-columns: 1fr auto; gap: .7rem; align-items: center; margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--cc-line); }
+    .link a { color: var(--cc-blue); word-break: break-all; font-size: .76rem; }
+    .qr { background: #fff; padding: 6px; border-radius: 8px; width: 96px; height: 96px; display: grid; place-items: center; color: #333; font-size: .6rem; text-align: center; }
+    .qr img, .qr canvas { width: 84px !important; height: 84px !important; }
+    .rules { max-width: 1280px; margin: 0 auto; padding: 0 1.2rem 2rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; }
+    .rules div { border: 1px solid var(--cc-line); border-radius: 12px; padding: .6rem .7rem; font-size: .78rem; color: var(--cc-muted); background: rgba(255,255,255,.02); }
+    .rules b { color: var(--cc-ink); display: block; margin-bottom: .15rem; }
+    @media (max-width: 1050px) { .wrap { grid-template-columns: 1fr; } .rules { grid-template-columns: 1fr 1fr; } .form { grid-template-columns: 1fr 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="logo"><div class="mark">🎬</div><div><h1>Mohalla Creators</h1><small>Local micro-creators → promo-code orders on WhatsApp → return on every rupee</small></div></div>
+    <span class="badge-syn">Synthetic creators</span>
+    <div class="kpis" id="kpis"></div>
+    <div class="top-actions">
+      <a class="pill-btn" href="/static/live.html">← Live demo</a><a class="pill-btn" href="/static/pulse.html">📈 Pulse</a>
+    </div>
+  </header>
+  <div class="hero">
+    <div class="seg" id="types"></div>
+    <div class="why" id="why"></div>
+  </div>
+  <div class="wrap">
+    <section class="panel"><h2>🎯 Best creators for your shop <span class="tag">ranked by local reach, fit, engagement, cost per order</span></h2><div id="matches"></div></section>
+    <section class="panel"><h2>📣 Campaigns <span class="tag">code in the message = order credited</span></h2><div id="camps"></div></section>
+  </div>
+  <div class="rules">
+    <div><b>👤 You approve the money</b>A collab proposal spends money, so it is a draft until you approve it.</div>
+    <div><b>#️⃣ Honest ads</b>Every proposal asks the creator to label the post as a paid partnership (#ad).</div>
+    <div><b>🔐 Privacy</b>Creators get the code and the totals. They never see customers' names, numbers or udhaar.</div>
+    <div><b>🧪 Labelled estimates</b>Creators and fans are synthetic. Order estimates assume 0.4% of local viewers order, until real results replace that.</div>
+  </div>
+  <div id="toast" role="status"></div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+  (() => {
+    const $ = (s) => document.querySelector(s);
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const rs = (n) => (n < 0 ? "−" : "") + "Rs " + Math.abs(Number(n || 0)).toLocaleString("en-US");
+    const k = (n) => n >= 1000 ? (Math.round(n / 100) / 10) + "k" : String(n);
+    const toast = (m, cls = "") => { const t = $("#toast"); t.textContent = m; t.className = "show " + cls; setTimeout(() => t.className = "", 4200); };
+    async function api(method, path, body) {
+      const r = await fetch(path, { method, headers: body ? {"Content-Type": "application/json"} : {}, body: body ? JSON.stringify(body) : undefined });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error || r.statusText); return d;
+    }
+    const STATUS = { awaiting_approval: "⏳ Waiting for your approval", live: "● Live", ended: "Ended", cancelled: "Withdrawn" };
+    const REPEAT = 8; // ASSUMPTION for the projection: a new customer orders about weekly for two months
+    let shopType = new URLSearchParams(location.search).get("type") || "";
+    let openForm = null, data = null;
+
+    function ring(score) {
+      const col = score >= 75 ? "#25d366" : score >= 55 ? "#5fb4ff" : "#8ba7a1";
+      return `<div class="ring" style="background:conic-gradient(${col} ${score * 3.6}deg, #18302f 0)"><b>${score}</b><small>match</small></div>`;
+    }
+    function creatorCard(m) {
+      const vd = m.verdict === "Best match" ? "best" : m.verdict === "Good fit" ? "good" : "weak";
+      const busy = m.campaign_status === "live" || m.campaign_status === "awaiting_approval";
+      const parts = [["Local", m.parts.local], ["Fit", m.parts.fit], ["Engage", m.parts.engagement], ["Cost", m.parts.cost]]
+        .map(([n, v]) => `<div>${n}<i><span style="width:${v}%"></span></i></div>`).join("");
+      const form = openForm === m.creator_id ? `<form class="form" data-form="${esc(m.creator_id)}">
+          <label>Fee (Rs)<input name="fee" type="number" min="0" step="100" value="${m.fee_pkr}"></label>
+          <label>Commission<select name="pct"><option value="0">none</option><option value="3">3% of delivered</option><option value="5" selected>5% of delivered</option><option value="8">8% of delivered</option></select></label>
+          <label>Duration<select name="days"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option></select></label>
+          <button class="go amber" type="submit">Draft proposal</button>
+          <div class="hint">This spends money, so it becomes a draft you approve before anything is sent. The proposal asks the creator to label the post #ad.</div>
+        </form>` : "";
+      return `<div class="cr ${m.rank === 1 ? "top1" : ""}">${ring(m.score)}
+        <div><h3>${esc(m.avatar)} ${esc(m.name)} <span class="vd ${vd}">${m.rank === 1 ? "★ " : ""}${esc(m.verdict)}</span></h3>
+          <div class="meta">${esc(m.niche)} · ${esc(m.platforms.join(" + "))} · ${k(m.followers)} followers · ${esc(m.languages)}</div>
+          <div class="parts">${parts}</div>
+          <ul>${m.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+          <div class="row">${busy ? `<span class="st s-${m.campaign_status}">${STATUS[m.campaign_status]}</span>`
+            : `<button class="go ghost" type="button" data-propose="${esc(m.creator_id)}">${openForm === m.creator_id ? "Close" : "Propose collab"}</button>`}
+            <span class="note">Rate card ${rs(m.fee_pkr)} / post · code <b>${esc(m.code)}</b></span></div>${form}</div></div>`;
+    }
+    function campaignCard(c) {
+      const r = c.results;
+      const live = c.status === "live", shown = c.status === "live" || c.status === "ended";
+      const pay = Math.min(100, r.payback_pct || 0);
+      const proj = r.avg_margin_per_order_pkr && r.new_customers ? Math.round(100 * r.avg_margin_per_order_pkr * REPEAT * r.new_customers / Math.max(1, r.spend_pkr)) : null;
+      const orders = r.orders.length ? `<div class="ol">${r.orders.map((o) => `<div><span>#${o.order_id}</span><span>${esc(o.customer)} ${o.new_customer ? '<span class="new">NEW</span>' : ""}</span>
+          <span>${rs(o.subtotal_pkr)}</span><span class="st s-${o.status === "delivered" ? "ended" : "live"}">${esc(o.status.replace("_", " "))}</span></div>`).join("")}</div>` : "";
+      const link = shown ? (c.wa_link ? `<div class="link"><div><div class="note">Click-to-WhatsApp link for the creator's bio. It pre-fills the code, so every order is credited:</div>
+          <a href="${esc(c.wa_link)}" target="_blank" rel="noopener">${esc(c.wa_link)}</a></div><div class="qr" data-qr="${esc(c.wa_link)}">QR</div></div>`
+          : `<div class="link"><div class="note">Add your shop's WhatsApp number in <a href="/online" style="color:var(--cc-blue)">Get online</a> to get a click-to-chat link and QR code that pre-fill <b>${esc(c.code)}</b>.</div></div>`) : "";
+      return `<div class="camp"><div class="ch"><span class="av">${esc(c.avatar)}</span><div><b>${esc(c.creator_name)}</b>
+          <small>Campaign #${c.campaign_id} · ${rs(c.fee_pkr)}${c.commission_pct ? ` + ${c.commission_pct}% of delivered` : ""} · ${c.days} days</small></div>
+          <span class="st s-${c.status}">${STATUS[c.status] || esc(c.status)}</span></div>
+        <div class="codebar"><span class="code">${esc(c.code)}</span><span>customers write this in their WhatsApp order</span></div>
+        ${c.status === "awaiting_approval" ? `<div class="proposal">${esc(c.proposal)}</div>
+          <div class="row"><button class="go amber" type="button" data-approve="${c.draft_id}">Approve & send proposal</button>
+          <button class="go ghost" type="button" data-end="${c.campaign_id}">Withdraw</button></div>` : ""}
+        ${shown ? `<div class="roi">
+            <div><b>${r.won}${r.open ? ` <small style="font-size:.7rem;color:var(--cc-amber)">+${r.open} open</small>` : ""}</b><span>orders credited</span></div>
+            <div><b>${r.new_customers}</b><span>new customers</span></div>
+            <div><b>${rs(r.revenue_pkr)}</b><span>revenue</span></div>
+            <div><b>${rs(r.margin_pkr)}</b><span>gross margin</span></div>
+            <div><b>${rs(r.spend_pkr)}</b><span>fee + commission</span></div>
+            <div class="${r.net_pkr >= 0 ? "pos" : "neg"}"><b>${rs(r.net_pkr)}</b><span>net so far</span></div></div>
+          <div class="pb"><div style="width:${pay}%"></div></div>
+          <div class="note">Margin has paid back <b>${r.payback_pct}%</b> of the spend.${r.break_even_orders ? ` Break-even at about <b>${r.break_even_orders}</b> orders like these.` : ""}
+            ${r.cost_per_new_customer_pkr ? ` <b>${rs(r.cost_per_new_customer_pkr)}</b> per new customer.` : ""} Estimated ~${r.est_orders} orders from one post; credited so far: <b>${r.won + r.open}</b>.</div>
+          ${proj !== null ? `<div class="pb proj"><div style="width:${Math.min(100, proj)}%"></div></div>
+            <div class="note">Projection (assumption): if each new customer orders about weekly for two months, their margin covers <b>${proj}%</b> of the spend.
+              Kiryana margins are thin. A creator post pays off through repeat customers, not the first order.</div>` : ""}
+          ${orders}
+          <div class="row" style="margin-top:.55rem">${live ? `<button class="go" type="button" data-fans="${c.campaign_id}">🎬 Simulate reel traffic (demo)</button>
+            <button class="go ghost" type="button" data-end="${c.campaign_id}">End campaign</button>` : ""}</div>${link}` : ""}
+      </div>`;
+    }
+    function render() {
+      const d = data;
+      shopType = d.shop_type;
+      $("#types").innerHTML = Object.entries(d.shop_types).map(([key, label]) => `<button type="button" class="${key === d.shop_type ? "on" : ""}" data-type="${key}">${esc(label)}</button>`).join("");
+      $("#why").textContent = d.why + " Switch the business type to see the ranking change.";
+      const t = d.totals;
+      $("#kpis").innerHTML = `<div class="kpi good"><b>${t.won + t.open}</b><span>orders via creators</span></div><div class="kpi"><b>${t.new_customers}</b><span>new customers</span></div>
+        <div class="kpi"><b>${rs(t.revenue_pkr)}</b><span>revenue</span></div><div class="kpi ${t.margin_pkr - t.spend_pkr >= 0 ? "good" : "hot"}"><b>${rs(t.margin_pkr - t.spend_pkr)}</b><span>net after fees</span></div>`;
+      $("#matches").innerHTML = d.matches.map(creatorCard).join("");
+      $("#camps").innerHTML = d.campaigns.length ? d.campaigns.map(campaignCard).join("")
+        : `<div class="empty-cc">No campaigns yet. Pick a creator on the left and draft a proposal. Nothing is sent until you approve it.</div>`;
+      document.querySelectorAll("[data-qr]").forEach((el) => {
+        if (window.QRCode) { el.textContent = ""; new QRCode(el, { text: el.dataset.qr, width: 84, height: 84 }); }
+        else el.textContent = "QR needs internet";
+      });
+    }
+    async function load(force) {
+      if (!force && openForm) return;            // don't redraw while the owner is typing
+      data = await api("GET", "/api/creators" + (shopType ? "?shop_type=" + encodeURIComponent(shopType) : ""));
+      render();
+    }
+    document.addEventListener("click", async (e) => {
+      const ty = e.target.closest("[data-type]"), pr = e.target.closest("[data-propose]"), ap = e.target.closest("[data-approve]"),
+            fa = e.target.closest("[data-fans]"), en = e.target.closest("[data-end]");
+      try {
+        if (ty) { shopType = ty.dataset.type; openForm = null; history.replaceState(null, "", "?type=" + shopType); }
+        if (pr) { openForm = openForm === pr.dataset.propose ? null : pr.dataset.propose; }
+        if (ap) { ap.disabled = true; await api("POST", `/api/drafts/${ap.dataset.approve}/approve`, {}); toast("✅ Proposal approved and sent. The campaign is live and its code is now being tracked."); }
+        if (fa) { fa.disabled = true; const r = await api("POST", "/api/demo/creator-fans", { campaign_id: Number(fa.dataset.fans) });
+          toast(r.added_order_ids.length ? `🎬 ${r.added_order_ids.length} fans ordered with the code (Roman Urdu, English, Urdu) and were credited` : "♻️ Already simulated: replaying the same messages added nothing"); }
+        if (en) { en.disabled = true; await api("POST", `/api/creators/campaigns/${en.dataset.end}/end`); toast("Campaign closed. New messages with this code are no longer credited."); }
+        if (ty || pr || ap || fa || en) await load(true);
+      } catch (err) { toast(err.message, "error"); load(true).catch(() => {}); }
+    });
+    document.addEventListener("submit", async (e) => {
+      const f = e.target.closest("[data-form]"); if (!f) return;
+      e.preventDefault();
+      const fd = new FormData(f);
+      try {
+        await api("POST", "/api/creators/propose", { creator_id: f.dataset.form, fee_pkr: Number(fd.get("fee")), commission_pct: Number(fd.get("pct")), days: Number(fd.get("days")) });
+        openForm = null; toast("📝 Proposal drafted. Approve it to send, because it spends money.", "warn"); await load(true);
+      } catch (err) { toast(err.message, "error"); }
+    });
+    load(true).catch((e) => toast(e.message, "error")); setInterval(() => load(false).catch(() => {}), 5000);
+  })();
+  </script>
+</body>
+</html>

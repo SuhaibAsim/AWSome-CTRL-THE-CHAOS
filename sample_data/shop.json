@@ -1,7 +1,7 @@
 {
   "_label": "SYNTHETIC SAMPLE DATA - a fictional shop and mohalla used only for the demo.",
-  "shop_name": "Gulshan General Store (fictional)",
-  "mohalla": "Gulshan Colony (fictional)",
+  "shop_name": "Raju",
+  "mohalla": "Gulshan Colony",
   "first_slot_hour": 10,
   "last_slot_hour": 20,
   "slot_minutes": 60,

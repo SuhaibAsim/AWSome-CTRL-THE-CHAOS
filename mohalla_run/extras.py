@@ -228,6 +228,7 @@ def routes(store: Store):
 
 
 def _addon_routes(store: Store):
-    """Mohalla Pulse, khata book + reminders, receipts."""
-    from . import insights, khata, receipts
-    return insights.routes(store) + khata.routes(store) + receipts.routes(store)
+    """Mohalla Pulse, khata book + reminders, receipts, suppliers, creators, payment screenshots."""
+    from . import creators, insights, khata, payproof, receipts, suppliers
+    return (insights.routes(store) + khata.routes(store) + receipts.routes(store) + suppliers.routes(store)
+            + creators.routes(store) + payproof.routes(store))

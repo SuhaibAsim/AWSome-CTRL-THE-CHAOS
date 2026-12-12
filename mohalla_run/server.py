@@ -145,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
             match = pattern.match(path)
             if match:
                 try:
-                    limit = MAX_PROFILE_BODY if path == "/api/profile" else MAX_BODY
+                    limit = MAX_PROFILE_BODY if path in ("/api/profile", "/api/payproof") else MAX_BODY
                     body = self._body(limit) if method == "POST" else {}
                     result = fn(match.groupdict(), parse_qs(url.query), body)
                     if isinstance(result, tuple):

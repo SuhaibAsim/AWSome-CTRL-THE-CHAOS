@@ -1,5 +1,5 @@
 {
-  "_label": "SYNTHETIC SAMPLE DATA - demo catalog for Mohalla Run. Prices are illustrative PKR values, not quotes from any real shop.",
+  "_label": "SYNTHETIC SAMPLE DATA - demo catalog for Mohalla Run. Prices are illustrative PKR values; branded drinks and snacks use Dec 2026 list prices.",
   "currency": "PKR",
   "items": [
     {"sku": "ATTA", "name": "Chakki atta (wheat flour)", "name_roman": "Atta", "name_ur": "آٹا", "unit": "kg", "step": 0.5, "price_pkr": 140, "stock": 60,
@@ -36,7 +36,13 @@
     {"sku": "DAHI", "name": "Yogurt (dahi)", "name_roman": "Dahi", "name_ur": "دہی", "unit": "kg", "step": 0.25, "price_pkr": 240, "stock": 20,
      "aliases": ["dahi", "dahee", "dahin", "yogurt", "yoghurt", "curd", "دہی"]},
     {"sku": "SABUN", "name": "Bath soap bar", "name_roman": "Sabun", "name_ur": "صابن", "unit": "piece", "step": 1, "price_pkr": 130, "stock": 40,
-     "aliases": ["sabun", "saban", "soap", "صابن"]}
+     "aliases": ["sabun", "saban", "soap", "صابن"]},
+    {"sku": "COKE_1_5L", "name": "Coca-Cola 1.5 L", "name_roman": "Coca-Cola 1.5L", "name_ur": "کوکا کولا", "unit": "bottle", "step": 1, "price_pkr": 200, "stock": 24,
+     "aliases": ["coca cola", "coca-cola", "cocacola", "coke", "coka cola", "کوکا کولا", "کوک"]},
+    {"sku": "SPRITE_1_5L", "name": "Sprite 1.5 L", "name_roman": "Sprite 1.5L", "name_ur": "سپرائٹ", "unit": "bottle", "step": 1, "price_pkr": 200, "stock": 24,
+     "aliases": ["sprite", "sprit", "spright", "سپرائٹ", "اسپرائٹ"]},
+    {"sku": "KURKURE", "name": "Kurkure Chutney Chaska", "name_roman": "Kurkure", "name_ur": "کرکرے", "unit": "pack", "step": 1, "price_pkr": 60, "stock": 40,
+     "aliases": ["kurkure", "kurkuray", "kurkurey", "kurkuri", "kur kure", "کرکرے", "کُرکُرے"]}
   ],
   "ambiguous_terms": {
     "daal": ["DAAL_MASOOR", "DAAL_CHANA"],

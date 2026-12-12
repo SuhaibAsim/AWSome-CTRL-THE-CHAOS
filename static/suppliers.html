@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Suppliers & stock · Mohalla Run</title>
+  <link rel="stylesheet" href="/static/live.css">
+  <style>
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 1.1rem 1.2rem 2rem; display: grid; gap: 1rem; grid-template-columns: 1fr 1.25fr; align-items: start; }
+    .lvl { display: grid; grid-template-columns: 1.1fr 2fr 70px; gap: .6rem; align-items: center; padding: .38rem 0; border-bottom: 1px dashed var(--cc-line); font-size: .86rem; }
+    .lvl .hb { height: 10px; background: #0c1a1c; border-radius: 999px; overflow: hidden; border: 1px solid var(--cc-line); }
+    .lvl .hb div { height: 100%; border-radius: 999px; }
+    .ok { background: linear-gradient(90deg,#00a884,#25d366); } .low { background: linear-gradient(90deg,#ff8a65,#ff6b6b); }
+    .sup { border: 1px solid var(--cc-line); border-radius: 14px; padding: .75rem .85rem; margin-bottom: .7rem; background: rgba(255,255,255,.03); }
+    .sup .h { display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+    .sup ul { margin: .45rem 0; padding-left: 1.1rem; font-size: .86rem; line-height: 1.6; }
+    .sup small { color: var(--cc-muted); }
+    .po { display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: center; border-bottom: 1px dashed var(--cc-line); padding: .55rem 0; font-size: .86rem; }
+    .st { font-size: .72rem; font-weight: 800; padding: .12rem .5rem; border-radius: 999px; }
+    .s-awaiting_approval { background: rgba(246,180,69,.15); color: #ffd58f; } .s-sent { background: rgba(95,180,255,.15); color: #a9d4ff; }
+    .s-received { background: rgba(37,211,102,.15); color: #7cf0b0; } .s-cancelled { background: rgba(255,255,255,.08); color: var(--cc-muted); }
+    @media (max-width: 1000px) { .wrap { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="logo"><div class="mark">🚚</div><div><h1>Stock & suppliers</h1><small>Low stock + Pulse picks → purchase orders the owner approves → stock in</small></div></div>
+    <span class="badge-syn">Synthetic suppliers</span>
+    <div class="top-actions" style="margin-left:auto">
+      <a class="pill-btn" href="/static/live.html">← Live demo</a><a class="pill-btn" href="/static/pulse.html">📈 Pulse</a>
+      <button class="pill-btn" id="busy" type="button">⚡ Simulate a busy week (demo)</button>
+    </div>
+  </header>
+  <div class="wrap">
+    <section class="panel"><h2>📦 Stock levels <span class="tag">reorder at 25% of full</span></h2><div id="levels"></div></section>
+    <div>
+      <section class="panel"><h2>🧾 Suggested purchase orders <span class="tag">spending money needs your approval</span></h2><div id="sugg"></div></section>
+      <section class="panel" style="margin-top:1rem"><h2>📬 Purchase orders</h2><div id="pos"></div></section>
+    </div>
+  </div>
+  <div id="toast" role="status"></div>
+  <script>
+  (() => {
+    const $ = (s) => document.querySelector(s);
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const rs = (n) => "Rs " + Number(n || 0).toLocaleString("en-US");
+    const q = (n) => String(Math.round(Number(n) * 100) / 100);
+    const toast = (m, k = "") => { const t = $("#toast"); t.textContent = m; t.className = "show " + k; setTimeout(() => t.className = "", 4000); };
+    async function api(method, path, body) {
+      const r = await fetch(path, { method, headers: body ? {"Content-Type": "application/json"} : {}, body: body ? JSON.stringify(body) : undefined });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error || r.statusText); return d;
+    }
+    const LABEL = { awaiting_approval: "waiting for your approval", sent: "sent to supplier", received: "received ✓", cancelled: "cancelled" };
+    async function load() {
+      const d = await api("GET", "/api/suppliers");
+      $("#levels").innerHTML = d.stock.map((s) => `<div class="lvl"><span>${esc(s.name)}</span><div class="hb"><div class="${s.pct <= 25 ? "low" : "ok"}" style="width:${Math.min(100, s.pct)}%"></div></div>
+        <span style="text-align:right;${s.pct <= 25 ? "color:#ffb3b3;font-weight:800" : ""}">${q(s.stock)} ${esc(s.unit)}</span></div>`).join("");
+      const g = d.suggestions.by_supplier;
+      $("#sugg").innerHTML = g.length ? g.map((x) => `<div class="sup"><div class="h"><b>${esc(x.supplier.name)}</b><span>${x.est_total_pkr ? "est. " + rs(x.est_total_pkr) : ""}</span></div>
+        <ul>${x.lines.map((l) => `<li><b>${q(l.qty)} ${esc(l.unit)} ${esc(l.name)}</b>${l.new_item ? " 🆕" : ""} <small>· ${esc(l.reason)}</small></li>`).join("")}</ul>
+        <small>Delivery: ${esc(x.supplier.lead_time)}</small><div class="act-foot"><button class="go amber" type="button" data-po="${esc(x.supplier.supplier_id)}">Draft purchase order</button></div></div>`).join("")
+        : `<div class="empty-cc">Nothing to reorder. Try “Simulate a busy week”, or add items from Mohalla Pulse to your reorder list.</div>`;
+      $("#pos").innerHTML = d.purchase_orders.length ? d.purchase_orders.map((p) => `<div class="po"><div><b>PO #${p.po_id} · ${esc(p.supplier_name)}</b>
+          <div class="pipe-note">${p.lines.map((l) => `${q(l.qty)} ${esc(l.unit)} ${esc(l.name)}`).join(" · ")}</div><span class="st s-${p.status}">${LABEL[p.status] || p.status}</span></div>
+        <div class="bt">${p.status === "awaiting_approval" ? `<button class="go" type="button" data-approve="${p.draft_id}">Approve & send</button>` : ""}
+          ${p.status === "sent" ? `<button class="go" type="button" data-recv="${p.po_id}">Mark received</button>` : ""}</div></div>`).join("")
+        : `<div class="empty-cc">No purchase orders yet.</div>`;
+    }
+    document.addEventListener("click", async (e) => {
+      const po = e.target.closest("[data-po]"), ap = e.target.closest("[data-approve]"), rc = e.target.closest("[data-recv]");
+      try {
+        if (po) { const r = await api("POST", "/api/suppliers/po", { supplier_id: po.dataset.po }); toast(`🧾 PO #${r.po_id} drafted - approve it to send (spending money needs a person)`); }
+        if (ap) { await api("POST", `/api/drafts/${ap.dataset.approve}/approve`, {}); toast("✅ Approved - purchase order sent to the supplier"); }
+        if (rc) { const r = await api("POST", `/api/suppliers/po/${rc.dataset.recv}/receive`); toast(r.already_received ? "Already received" : "📦 Stock updated: " + r.stock_added.join(", ")); }
+        if (po || ap || rc) load();
+      } catch (err) { toast(err.message, "error"); }
+    });
+    $("#busy").onclick = async () => { await api("POST", "/api/demo/busy-week"); toast("⚡ Busy week simulated - some items are now low"); load(); };
+    load().catch((e) => toast(e.message, "error")); setInterval(load, 5000);
+  })();
+  </script>
+</body>
+</html>

@@ -1,15 +1,15 @@
 {
   "_label": "SYNTHETIC SAMPLE DATA - invented customers and riders. IDs are labels, not phone numbers. No real person's information.",
   "customers": [
-    {"customer_id": "demo:judge", "display_name": "Judge (demo customer)", "saved_area": null},
-    {"customer_id": "demo:ayesha", "display_name": "Ayesha B. (synthetic)", "saved_area": "Gali 3"},
-    {"customer_id": "demo:bilal", "display_name": "Bilal K. (synthetic)", "saved_area": "Gali 5"},
-    {"customer_id": "demo:nasreen", "display_name": "Nasreen A. (synthetic)", "saved_area": "Gali 9"},
-    {"customer_id": "demo:farhan", "display_name": "Farhan S. (synthetic)", "saved_area": "Main Bazaar"}
+    {"customer_id": "demo:judge", "display_name": "Judge", "saved_area": null},
+    {"customer_id": "demo:ayesha", "display_name": "Ayesha B.", "saved_area": "Gali 3"},
+    {"customer_id": "demo:bilal", "display_name": "Bilal K.", "saved_area": "Gali 5"},
+    {"customer_id": "demo:nasreen", "display_name": "Nasreen A.", "saved_area": "Gali 9"},
+    {"customer_id": "demo:farhan", "display_name": "Farhan S.", "saved_area": "Main Bazaar"}
   ],
   "riders": [
-    {"rider_id": "rider:imran", "name": "Imran (synthetic rider)"},
-    {"rider_id": "rider:shahid", "name": "Shahid (synthetic rider)"}
+    {"rider_id": "rider:imran", "name": "Prince"},
+    {"rider_id": "rider:shahid", "name": "Daily Soda"}
   ],
   "seeded_neighbors": {
     "_label": "Used by the 'Add 2 seeded neighbors' demo button. These messages go through the same intake function as typed messages.",

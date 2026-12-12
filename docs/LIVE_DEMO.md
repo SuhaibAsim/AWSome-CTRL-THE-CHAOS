@@ -13,7 +13,7 @@ which updates live from the same API the WhatsApp webhook uses. All data is synt
 | 1:05 | Tap **2 · Shared slot** on the phone | The savings panel shows the shared fee. |
 | 1:15 | **Approve udhaar**, then **Confirm** | "Credit is never automatic. The owner decides." |
 | 1:30 | **+ Add 2 neighbours** | Pins appear in Gali 3 and Gali 5. The savings bars animate: **Rs 450 → Rs 210, Rs 240 saved**. |
-| 1:50 | **Approve run** (rider Imran) | The route draws and the scooter rides. Select **Open** to show the manifest. In live S3 mode, show the S3 reference and readback. In local mode, the manifest is a local demo file. |
+| 1:50 | **Approve run** (rider Prince) | The route draws and the scooter rides. Select **Open** to show the manifest. Show live S3 readback only when configured and verified. |
 | 2:15 | **Mark delivered** on the judge's stop | The pipeline goes fully green. The khata shows **one** Rs 570 entry. "The rider's screen never shows udhaar." |
 | 2:35 | **♻️ Replay WhatsApp message**, then **♻️ Tap delivered again** | "WhatsApp retries and double taps are ignored: no duplicate order, no double charge." |
 | 2:50 | Point at the top KPIs | "Typed once, re-typed zero times. Stock, delivery and the khata all come from one record." |
@@ -33,7 +33,10 @@ real WhatsApp numbers still needs the outbound sender (`GET /api/outbound/pendin
 | Mohalla Pulse | `/static/pulse.html` | "Each shop opts in to share anonymous weekly totals. Together they show the whole neighbourhood's trends, and which bestsellers *you* don't stock yet." The owner sees the exact JSON before sharing. Items appear only when at least 5 shops sell them. The network data is synthetic. |
 | Khata book | `/static/khata.html` | Who owes how much, ageing (0-7 / 8-30 / 31+ days), and polite reminders: owner-approved, at most 1 per customer per 24 h. Use **Load sample khata history** for realistic ageing. |
 | Receipt | `/static/receipt.html?order=1` | Itemised receipt with a verify code after delivery, also sent as a WhatsApp draft. |
+| Suppliers | `/static/suppliers.html` | Low stock and Pulse picks become purchase orders. A PO spends money, so the owner approves it first. "Mark received" restocks. Use **Simulate a busy week** to create low stock. |
+| Creators | `/static/creators.html` | Matches the shop with local micro-creators by local reach, not follower count: a 9.2k-follower mohalla vlogger (86) beats a 118k cooking channel (39). Switch to **Food stall** and a street-food reviewer jumps to #1. Steps: propose (a draft you approve, with #ad disclosure), approve, then **Simulate reel traffic**. Three synthetic fans order in Roman Urdu, English and Urdu through the real intake, the code credits each order, and the page shows margin vs fee, cost per new customer and break-even. Creators, fans and the 0.4% order rate are synthetic or assumed. |
 
 Also on the live page:
 * **Edit window:** for 10 minutes after confirmation, a customer message like "aur 1 darjan anday bhi" re-opens the order. Stock is released, and udhaar goes back to the owner for approval of the new amount. The owner then confirms again.
+* **Payment screenshot:** after delivery, tap 📎 on the phone and choose **Payment slip**. The browser reads the clearly marked DEMO WALLET image using locally served Tesseract.js assets. The owner checks that the credit arrived and taps **Confirm**. The khata shows **PAID ✓** and the simulated phone gets a thank-you. **Same slip** shows the duplicate check. Use only synthetic images in **Gallery** for the hackathon. Textract is an optional, unverified configuration.
 * **Voice note:** tap the mic, speak the order in Urdu, then tap again. A WhatsApp-style voice-note bubble appears with its transcript, which goes through the same parser. This needs Chrome and internet, so test it on the venue laptop before relying on it.

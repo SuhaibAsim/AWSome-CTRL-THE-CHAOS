@@ -1,7 +1,7 @@
 """Mohalla Pulse: anonymous demand insights across many shops.
 
-DEMO: the network history is SYNTHETIC. It is generated deterministically (fixed seed) for 24 fictional
-shops in 4 fictional areas. This shop can opt in to add its own anonymous weekly totals.
+DEMO: the network history is SYNTHETIC. It is generated deterministically (fixed seed) for 24 demo
+shops in 4 areas. Brand names are real products; the sales numbers are invented. This shop can opt in to add its own anonymous weekly totals.
 
 Privacy rules (enforced in code):
 * What leaves a shop: ISO week, area bucket, product code, units. Never customers, prices, order ids,
@@ -28,19 +28,22 @@ AREAS = ["Gulshan Colony", "Model Town", "Saddar", "Satellite Town"]
 
 # key, display name, category, base units / shop / week, weekly trend factor, est. margin per unit (Rs), our SKU
 PRODUCTS = [
-    ("COLA_1_5L", "Cola 1.5L", "Soft drinks", 34, 1.012, 30, None),
-    ("NOODLES", "Instant noodles", "Snacks", 20, 1.075, 12, None),
-    ("CHIPS", "Potato chips (large)", "Snacks", 26, 1.02, 15, None),
-    ("WATER_1_5L", "Mineral water 1.5L", "Beverages", 30, 0.965, 18, None),
-    ("TETRA_MILK", "Tetra-pack milk 1L", "Dairy", 27, 1.03, 20, None),
-    ("DETERGENT", "Detergent powder 1kg", "Household", 12, 1.0, 45, None),
-    ("BISCUITS", "Biscuits family pack", "Snacks", 24, 1.04, 14, None),
-    ("ENERGY", "Energy drink can", "Soft drinks", 9, 1.12, 25, None),
-    ("MASALA", "Biryani masala packet", "Spices", 14, 1.05, 18, None),
-    ("TEA_BAGS", "Tea bags (100)", "Beverages", 8, 1.01, 40, None),
-    ("SHAMPOO", "Shampoo sachets (strip)", "Personal care", 16, 1.0, 10, None),
-    ("KETCHUP", "Ketchup 800g", "Pantry", 7, 1.06, 35, None),
-    ("NIMCO", "Nimco 200g", "Snacks", 13, 1.08, 16, None),
+    ("COLA_NEXT_1_5L", "Cola Next 1.5 L", "Soft drinks", 28, 1.06, 22, None),
+    ("COKE_1_5L", "Coca-Cola 1.5 L", "Soft drinks", 34, 1.012, 22, "COKE_1_5L"),
+    ("SPRITE_1_5L", "Sprite 1.5 L", "Soft drinks", 24, 1.02, 22, "SPRITE_1_5L"),
+    ("KURKURE", "Kurkure Chutney Chaska", "Snacks", 30, 1.03, 8, "KURKURE"),
+    ("NOODLES", "Knorr Noodles", "Snacks", 20, 1.075, 12, None),
+    ("CHIPS", "Lay's Classic (large)", "Snacks", 26, 1.02, 15, None),
+    ("WATER_1_5L", "Nestle Pure Life 1.5 L", "Beverages", 30, 0.965, 18, None),
+    ("TETRA_MILK", "Olper's Milk 1 L", "Dairy", 27, 1.03, 20, None),
+    ("DETERGENT", "Surf Excel 1 kg", "Household", 12, 1.0, 45, None),
+    ("BISCUITS", "Peek Freans Sooper (family pack)", "Snacks", 24, 1.04, 14, None),
+    ("ENERGY", "Sting 500 ml", "Soft drinks", 9, 1.12, 25, None),
+    ("MASALA", "Shan Biryani Masala", "Spices", 14, 1.05, 18, None),
+    ("TEA_BAGS", "Lipton Yellow Label (100 bags)", "Beverages", 8, 1.01, 40, None),
+    ("SHAMPOO", "Sunsilk sachets (strip)", "Personal care", 16, 1.0, 10, None),
+    ("KETCHUP", "National Ketchup 800 g", "Pantry", 7, 1.06, 35, None),
+    ("NIMCO", "Nimco mix 200 g", "Snacks", 13, 1.08, 16, None),
     ("ATTA", "Atta (kg)", "Staples", 40, 1.0, 15, "ATTA"),
     ("DOODH", "Doodh (litre)", "Dairy", 45, 1.0, 25, "DOODH"),
     ("CHEENI", "Cheeni (kg)", "Staples", 25, 0.99, 15, "CHEENI"),
@@ -115,7 +118,7 @@ def pulse(store: Store) -> dict:
     recs.sort(key=lambda r: -(r["est_margin_week_pkr"] * (1 + max(r["trend_pct"], 0) / 100)))
     contributions = _meta_get(store, "pulse_contributions", [])
     return {
-        "label": "SYNTHETIC network data (24 fictional shops, 8 weeks) - demo of Mohalla Pulse",
+        "label": "Synthetic network data (24 demo shops, 8 weeks) - demo of Mohalla Pulse",
         "network": {"shops": len(shops), "areas": len(AREAS), "weeks": WEEKS, "products": len(items), "k_min": K_MIN},
         "top_items": top, "rising": rising, "recommendations": recs[:4],
         "you": {"opted_in": bool(_meta_get(store, "pulse_opt_in", False)), "contributions": contributions[-3:],

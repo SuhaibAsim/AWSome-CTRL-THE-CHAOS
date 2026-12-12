@@ -305,3 +305,42 @@ dialog pre { margin: 0; padding: .9rem; max-height: 70vh; overflow: auto; font-s
 .msg.receipt { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .72rem; line-height: 1.45; background: #fffdf5; }
 .rc-link { display: block; margin-top: .4rem; background: none; color: #027eb5; font: inherit; font-size: .78rem; padding: 0; }
 .cd { color: var(--cc-amber); font-variant-numeric: tabular-nums; }
+
+/* ---------- payment screenshots ---------- */
+.screen { position: relative; }
+.ico-btn { background: none; border: 0; cursor: pointer; line-height: 1; transition: transform .15s; }
+.ico-btn:hover { transform: scale(1.12); }
+.attach { position: absolute; left: .55rem; right: .55rem; bottom: 4.2rem; z-index: 6; background: #fff; border-radius: 18px;
+  box-shadow: 0 14px 38px rgba(11, 20, 26, .28); padding: .85rem .45rem .7rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: .3rem;
+  animation: sheet .18s ease-out; }
+.attach[hidden] { display: none; }
+.attach button { background: none; border: 0; display: grid; justify-items: center; gap: .32rem; cursor: pointer; padding: 0; }
+.attach button i { font-style: normal; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 1.25rem;
+  background: var(--c); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .08); transition: transform .15s; }
+.attach button:hover:not(:disabled) i { transform: translateY(-2px); }
+.attach button span { font-size: .62rem; color: #54656f; line-height: 1.25; text-align: center; }
+.attach button span b { display: block; color: #111b21; font-size: .66rem; }
+.attach button:disabled { opacity: .38; cursor: not-allowed; }
+@keyframes sheet { from { transform: translateY(12px); opacity: 0; } }
+.msg.img { padding: 3px 3px .25rem; width: 64%; }
+.msg.img .pic { position: relative; border-radius: 6px; overflow: hidden; background: #dfe5e7; }
+.msg.img .pic img { display: block; width: 100%; }
+.msg.img .pic .ph { height: 190px; }
+.msg.img .cap { font-size: .74rem; color: #3b4a54; padding: .32rem .3rem 0; }
+.msg.img .cap b { color: #008069; }
+.scan::after { content: ""; position: absolute; left: 0; right: 0; top: -35%; height: 35%; pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(37, 211, 102, .5), transparent); animation: scan 1.1s linear infinite; }
+@keyframes scan { to { top: 100%; } }
+.act .thumb { width: 34px; height: 46px; object-fit: cover; object-position: top; border-radius: 7px; border: 1px solid var(--cc-line); align-self: start; }
+.ocr-pill { cursor: default; font-size: .72rem; }
+.ocr-pill[data-state="loading"] { color: #ffd58f; }
+.ocr-pill[data-state="ready"] { color: #7cf0b0; border-color: rgba(37, 211, 102, .45); }
+.ocr-pill[data-state="off"] { color: #ffb3b3; }
+
+/* ---------- final touches ---------- */
+.phone-tools { flex-wrap: wrap; justify-content: center; }
+.phone-tools .pill-btn { white-space: nowrap; }
+.paid { display: inline-block; margin-left: .7rem; vertical-align: middle; border: 2px solid var(--cc-green); color: var(--cc-green);
+  font-weight: 800; font-size: .78rem; letter-spacing: 2px; padding: .12rem .5rem; border-radius: 6px; transform: rotate(-6deg);
+  background: rgba(37, 211, 102, .08); animation: stamp .4s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes stamp { from { transform: rotate(-6deg) scale(2.4); opacity: 0; } }

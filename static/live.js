@@ -64,16 +64,17 @@
   ];
   const KIND = { options: "Delivery options", clarification: "Quick question", summary: "Order noted",
     confirmation: "Order confirmed", khata_update: "Khata update", help: "How to order",
-    receipt: "Receipt", payment_reminder: "Payment reminder" };
+    receipt: "Receipt", payment_reminder: "Payment reminder", creator_proposal: "Collab proposal" };
   const EVENT_ICON = { intake: "💬", intake_duplicate: "♻️", draft_approved: "✅", draft_discarded: "🗑️", credit_decision: "🤝",
     order_confirmed: "📦", demo_seed: "🏘️", run_approved: "🛵", delivered: "🎉", delivery_duplicate: "♻️", repayment: "💸",
     reset: "↺", delivery_mode: "🔁", order_cancelled: "✖️", profile: "🏪", reminder: "🔔", receipt: "🧾",
-    order_edit: "✏️", pulse: "📈" };
+    order_edit: "✏️", pulse: "📈", purchase_order: "🚚", creator: "🎬", payment_proof: "📷" };
   const EDIT_SECONDS = 10 * 60;   // keep in sync with mohalla_run/edit_window.py
 
   const S = {
     boot: null, cust: "demo:judge", thread: null, shop: null, ledger: null, typing: false, last: null, sound: true,
     seen: new Set(), seenEvents: new Set(), first: true, sig: {}, ticking: false, riderSel: {}, busy: false, voice: {},
+    proofs: { pending: [], recent: [], by_message: {} }, imgs: {}, imgLoading: {}, opt: null, lastSlip: null,
   };
 
   function paint(sel, data, html) {
@@ -103,7 +104,8 @@
     msgs.forEach((m, i) => { if (m.type === "out") { lastOut = i; if (m.kind === "options") lastOptions = i; } });
     const pending = msgs.filter((m) => m.type === "pending").length;
     let fresh = 0;
-    const changed = paint("#chat", { msgs, q: t.quick_replies, pending, editOpen, v: Object.keys(S.voice) }, () => {
+    const changed = paint("#chat", { msgs, q: t.quick_replies, pending, editOpen, v: Object.keys(S.voice), im: Object.keys(S.imgs),
+      op: S.opt && S.opt.mid, pr: (S.proofs.recent || []).map((p) => p.proof_id + p.status) }, () => {
       let h = `<div class="chip-day">Today</div>
         <div class="chip-sys">🧪 Demo chat with synthetic data · every reply is approved by the shop owner before it is sent</div>`;
       msgs.forEach((m, i) => {
@@ -114,7 +116,9 @@
           const read = i < lastOut;
           const vn = S.voice[m.message_id];
           const meta = `<span class="meta">${hm(m.at)}<span class="tick${read ? " read" : ""}">✓✓</span></span>`;
-          if (vn) {
+          if (/^📷/.test(m.text || "")) {
+            h += imgBubble(m.message_id, meta, isNew);
+          } else if (vn) {
             h += `<div class="msg out vn${isNew ? " new" : ""}"><div class="vn-row"><button type="button" class="vn-play" data-play="${esc(m.message_id)}">▶</button>
               <div class="vn-wave">${waveBars(m.message_id)}</div><span class="vn-dur">0:${String(vn.dur).padStart(2, "0")}</span></div>
               <div class="vn-tx" dir="auto">📝 ${fmtText(m.text)}</div>${meta}</div>`;
@@ -130,6 +134,7 @@
           }
         }
       });
+      if (S.opt && !msgs.some((m) => m.message_id === S.opt.mid)) h += imgBubble(S.opt.mid, `<span class="meta">${hm(new Date().toISOString())}</span>`, true);
       if (pending) h += `<div class="chip-sys">✋ Reply drafted · waiting for the shop owner's approval</div>`;
       if (editOpen) h += `<div class="chip-sys">✏️ Order confirmed · you can still add or change items for 10 minutes - just send them here</div>`;
       return h;
@@ -339,12 +344,35 @@
   function renderActions(f) {
     const { o, run, prop, cust } = f;
     const acts = [];
+    (S.proofs.pending || []).slice().sort((a, b) => (b.customer_id === S.cust) - (a.customer_id === S.cust)).forEach((p) => {
+      const thumb = S.imgs[p.message_id];
+      if (!thumb) loadImg(p.message_id, p.proof_id);
+      const how = p.engine ? `Read by ${p.engine}${p.ocr_ms ? " in " + (p.ocr_ms / 1000).toFixed(1) + " s" : ""}` : "Not read automatically";
+      const no = { label: "Not received", a: "proof-no", id: p.proof_id, cls: "ghost" };
+      if (p.flags.includes("duplicate_txid") || p.flags.includes("duplicate_image")) {
+        acts.push({ ic: "⚠️", img: thumb, title: `Reused screenshot? ${rs(p.amount_pkr || 0)} · TxID ${p.txid}`,
+          sub: `This reference or screenshot was already confirmed, so it is not counted again. ${how}.`,
+          btns: [{ label: "Reply: not received", a: "proof-no", id: p.proof_id, cls: "amber" }] });
+      } else if (!p.amount_pkr) {
+        acts.push({ ic: "📷", img: thumb, title: `Payment screenshot from ${p.customer_name}`,
+          sub: `The amount could not be read. Check the image, then record it. Udhaar ${rs(p.balance_pkr)}.`,
+          btns: p.balance_pkr > 0 ? [{ label: "Enter amount received", a: "proof-enter", id: p.proof_id }, no] : [no] });
+      } else {
+        acts.push({ ic: "📷", img: thumb, title: `Payment screenshot · ${rs(p.amount_pkr)} from ${p.customer_name}`,
+          sub: `${how}${p.txid ? ` · TxID ${p.txid}` : ""} · udhaar ${rs(p.balance_pkr)} → ${rs(p.balance_after_pkr)}`
+            + `${p.flags.includes("more_than_owed") ? " (paid more than owed)" : ""}. You confirm; there is no bank check.`,
+          btns: p.can_confirm ? [{ label: `Confirm ${rs(p.confirm_amount_pkr)} received`, a: "proof-ok", id: p.proof_id }, no] : [no] });
+      }
+    });
     const drafts = (S.shop.drafts || []).slice().sort((a, b) => (b.recipient === S.cust) - (a.recipient === S.cust));
     drafts.slice(0, 3).forEach((d) => acts.push({
-      ic: d.recipient_kind === "group" ? "📢" : "💬",
-      title: d.recipient_kind === "group" ? "Post to the mohalla WhatsApp group" : `Reply to ${d.recipient_name}`,
+      ic: d.recipient_kind === "group" ? "📢" : d.recipient_kind === "supplier" ? "🚚" : d.recipient_kind === "creator" ? "🎬" : "💬",
+      title: d.recipient_kind === "group" ? "Post to the mohalla WhatsApp group"
+        : d.recipient_kind === "supplier" ? "Purchase order to supplier (spends money)"
+        : d.recipient_kind === "creator" ? "Collab proposal to a creator (spends money)" : `Reply to ${d.recipient_name}`,
       sub: (KIND[d.kind] ? KIND[d.kind] + ": " : "") + d.body.split("\n").slice(0, 2).join(" · "),
-      btns: [{ label: d.recipient_kind === "group" ? "Approve post" : "Approve & send", a: "draft", id: d.draft_id }],
+      btns: [{ label: d.recipient_kind === "group" ? "Approve post" : d.recipient_kind === "supplier" ? "Approve PO"
+        : d.recipient_kind === "creator" ? "Approve proposal" : "Approve & send", a: "draft", id: d.draft_id }],
     }));
     const open = o && ["needs_clarification", "pending_review"].includes(o.status);
     if (o && o.credit_status === "requested" && open) {
@@ -380,7 +408,7 @@
     }));
     const runs = (S.shop.runs || []).filter((r) => r.status === "assigned").sort((a, b) => (run && b.run_id === run.run_id) - (run && a.run_id === run.run_id));
     runs.forEach((r) => r.stops.filter((s) => s.status !== "delivered").forEach((s) => acts.push({
-      ic: "📦", title: `Rider ${String(r.rider_name).split(" ")[0]}: deliver to ${s.customer_name}`,
+      ic: "📦", title: `Rider ${String(r.rider_name).replace(/\s*\(.*\)\s*$/, "")}: deliver to ${s.customer_name}`,
       sub: `${s.area} · ${s.payment_note}`, btns: [{ label: "Mark delivered", a: "deliver", id: s.order_id, rider: r.rider_id }],
     })));
     if (cust && cust.balance_pkr > 0) {
@@ -392,7 +420,7 @@
     const nextIdx = list.findIndex((x) => x.btns);
     paint("#acts", [list, S.boot.riders], () => {
       if (!list.length) return `<div class="empty-cc">${o ? "All caught up ✓" : "Waiting for the first WhatsApp order…"}</div>`;
-      return list.map((x, i) => `<div class="act${i === nextIdx ? " next" : ""}"><div class="ic">${x.ic}</div>
+      return list.map((x, i) => `<div class="act${i === nextIdx ? " next" : ""}">${x.img ? `<img class="thumb" src="${x.img}" alt="Payment screenshot">` : `<div class="ic">${x.ic}</div>`}
         <div class="tx"><b>${esc(x.title)}${x.timer ? ` · <span class="cd" data-from="${esc(x.timer)}"></span>` : ""}</b><small>${esc(x.sub || "")}</small></div>
         <div class="bt">${x.wait ? `<span class="waiting"><span class="spinner"></span></span>` : ""}
           ${x.rider ? `<select data-rider-for="${esc(x.rider)}">${S.boot.riders.map((r) => `<option value="${esc(r.rider_id)}"${S.riderSel[x.rider] === r.rider_id ? " selected" : ""}>${esc(r.name.split(" (")[0])}</option>`).join("")}</select>` : ""}
@@ -457,7 +485,7 @@
     const galis = [1, 2, 3, 4, 5, 6].map((g) => `<line class="street" x1="${GX(g)}" y1="150" x2="${GX(g)}" y2="46"/><text class="lab" x="${GX(g)}" y="40" text-anchor="middle">Gali ${g}</text>`).join("")
       + [7, 8, 9, 10, 11, 12].map((g) => `<line class="street" x1="${GX(g)}" y1="150" x2="${GX(g)}" y2="262"/><text class="lab" x="${GX(g)}" y="278" text-anchor="middle">Gali ${g}</text>`).join("");
     paint("#map", [orders.map((x) => [x.order_id, x.area, x.status]), o && o.order_id, shownRun && [shownRun.run_id, shownRun.status]], () => `
-      <svg viewBox="0 0 520 310" role="img" aria-label="Map of the fictional mohalla with order pins and the rider route">
+      <svg viewBox="0 0 520 310" role="img" aria-label="Map of the mohalla with order pins and the rider route">
         <rect x="0" y="0" width="520" height="310" rx="14" fill="#0a1618"/>
         <rect x="18" y="24" width="484" height="114" rx="10" fill="rgba(37,211,102,.05)" stroke="rgba(37,211,102,.28)" stroke-dasharray="4 4"/>
         <rect x="18" y="162" width="484" height="126" rx="10" fill="rgba(95,180,255,.05)" stroke="rgba(95,180,255,.28)" stroke-dasharray="4 4"/>
@@ -525,7 +553,8 @@
         if (o && o.credit_status === "requested") return `<div class="empty-cc">Udhaar requested · waiting for the owner's decision.</div>`;
         return `<div class="empty-cc">No udhaar for this customer.</div>`;
       }
-      return `<div class="bal">${rs(cust.balance_pkr)} <small>${esc(cust.customer_name)} owes</small></div>
+      const paid = cust.balance_pkr === 0 && cust.entries.some((e) => e.amount_pkr < 0);
+      return `<div class="bal">${rs(cust.balance_pkr)} <small>${esc(cust.customer_name)} owes</small>${paid ? `<span class="paid">PAID ✓</span>` : ""}</div>
         <table class="ledger">${cust.entries.slice(-4).reverse().map((e) => `<tr><td>${hm(e.created_at)}</td><td>${e.kind === "credit_sale" ? "Udhaar sale #" + e.order_id : "Repayment"}</td>
           <td class="r ${e.amount_pkr > 0 ? "plus" : "minus"}">${e.amount_pkr > 0 ? "+" : "−"}${rs(Math.abs(e.amount_pkr))}</td><td class="r"><b>${rs(e.running_balance_pkr)}</b></td></tr>`).join("")}</table>
         <div class="privacy">🔒 The rider's screen and the S3 manifest never show udhaar or balances.</div>`;
@@ -565,9 +594,10 @@
     if (S.ticking) return;
     S.ticking = true;
     try {
-      const [thread, shop, ledger] = await Promise.all([
-        api("GET", "/api/inbox/" + encodeURIComponent(S.cust)), api("GET", "/api/shop"), api("GET", "/api/ledger")]);
-      S.thread = thread; S.shop = shop; S.ledger = ledger;
+      const [thread, shop, ledger, proofs] = await Promise.all([
+        api("GET", "/api/inbox/" + encodeURIComponent(S.cust)), api("GET", "/api/shop"), api("GET", "/api/ledger"),
+        api("GET", "/api/payproof").catch(() => S.proofs)]);
+      S.thread = thread; S.shop = shop; S.ledger = ledger; S.proofs = proofs || S.proofs;
       render();
     } catch (e) {
       console.error(e);
@@ -632,6 +662,16 @@
           (r) => r.already_delivered ? "♻️ Already delivered - no double charge" : "🎉 Delivered"); break;
         case "redeliver": await act(() => api("POST", `/api/rider/stops/${id}/delivered`, {}),
           (r) => r.already_delivered ? "♻️ Already delivered → ignored. The khata still has exactly one entry." : "Delivered"); break;
+        case "proof-ok": await act(() => api("POST", `/api/payproof/${id}/confirm`, b.dataset.amount ? { amount_pkr: Number(b.dataset.amount) } : {}),
+          (r) => r.already_confirmed ? "♻️ Already recorded · no double entry" : `💸 Payment confirmed · udhaar now ${rs(r.balance_pkr)}`); break;
+        case "proof-enter": {
+          const amount = prompt("Enter the whole rupee amount you checked in your account.");
+          if (amount === null || !/^\d+$/.test(amount.trim())) break;
+          await act(() => api("POST", `/api/payproof/${id}/confirm`, {amount_pkr: Number(amount)}),
+            (r) => `💸 Payment confirmed · udhaar now ${rs(r.balance_pkr)}`);
+          break;
+        }
+        case "proof-no": await act(() => api("POST", `/api/payproof/${id}/reject`), "Marked not received · a polite reply is drafted for your approval"); break;
         case "repay": await act(() => api("POST", "/api/ledger/repayments", { customer_id: S.cust, amount_pkr: Number(b.dataset.amount),
           note: "Cash at counter (synthetic)", idempotency_key: uid() }), (r) => `💸 Repayment recorded · balance ${rs(r.balance_pkr)}`); break;
         case "replay": await sendMessage(S.last && S.last.text, true); break;
@@ -692,6 +732,163 @@
     el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left`;
   }), 500);
 
+  // ------------------------------------------------------------------ payment screenshots
+  const OCR = { worker: null, p: null };
+  function ocrPill(state, text) { const el = $("#ocr-pill"); if (el) { el.dataset.state = state; el.textContent = text; } }
+  async function waitFor(fn, ms) { const t0 = Date.now(); while (!fn() && Date.now() - t0 < ms) await sleep(200); return fn(); }
+  function ocrReady() {
+    if (OCR.worker) return Promise.resolve(OCR.worker);
+    if (!OCR.p) {
+      ocrPill("loading", "🔍 Reader loading…");
+      OCR.p = waitFor(() => window.Tesseract || window.__ocrFailed, 12000).then(() => {
+        if (!window.Tesseract) throw new Error("The local slip reader did not load.");
+        const base = location.origin + "/static/vendor/receipt-ocr/";
+        return window.Tesseract.createWorker("eng", 1, {
+          workerPath: base + "worker.min.js", corePath: base + "tesseract-core-lstm.wasm.js",
+          langPath: base.slice(0, -1), cacheMethod: "none",
+        });
+      }).then((w) => { OCR.worker = w; ocrPill("ready", "🔍 Slip reader ready"); return w; })
+        .catch((e) => { OCR.p = null; ocrPill("off", "🔍 Reader offline"); throw e; });
+    }
+    return OCR.p;
+  }
+  async function ocrRead(src) {
+    try {
+      const w = await ocrReady();
+      const t0 = performance.now();
+      const { data } = await w.recognize(src);
+      return { text: (data && data.text) || "", engine: "Tesseract.js (in the browser)", ms: Math.round(performance.now() - t0) };
+    } catch (e) {
+      console.warn("Browser OCR unavailable:", e);
+      return { text: "", engine: "", ms: null };
+    }
+  }
+  function proofFor(mid) {
+    const id = (S.proofs.by_message || {})[mid];
+    return id ? (S.proofs.recent || []).find((p) => p.proof_id === id) || null : null;
+  }
+  async function loadImg(mid, pid) {
+    if (S.imgs[mid] || S.imgLoading[mid]) return;
+    S.imgLoading[mid] = true;
+    try { S.imgs[mid] = (await api("GET", `/api/payproof/${pid}/image`)).data_url; if (S.thread) render(); } catch (e) { console.warn(e); }
+  }
+  function imgBubble(mid, meta, isNew) {
+    const src = S.imgs[mid];
+    const p = proofFor(mid);
+    if (!src && p) loadImg(mid, p.proof_id);
+    const reading = S.opt && S.opt.mid === mid;
+    const cap = reading ? `🔍 ${esc(S.opt.stage)}`
+      : !p ? "📷 Payment screenshot"
+      : p.status === "confirmed" ? `✅ Shop confirmed <b>${rs(p.confirmed_amount_pkr || p.amount_pkr)}</b>`
+      : p.status === "rejected" ? "✕ Shop could not confirm this payment"
+      : (p.flags || []).includes("duplicate_txid") ? `⚠️ TxID ${esc(p.txid)} was already used`
+      : p.amount_pkr ? `✓ Read <b>${rs(p.amount_pkr)}</b>${p.txid ? ` · TxID ${esc(p.txid)}` : ""}` : "The shop will check this screenshot";
+    return `<div class="msg out img${isNew ? " new" : ""}"><div class="pic${reading ? " scan" : ""}">${src ? `<img src="${src}" alt="Payment screenshot">`
+      : `<div class="ph"></div>`}</div><div class="cap">${cap}</div>${meta}</div>`;
+  }
+  function drawSlip({ amount, txid, to, from }) {
+    const W = 600, H = 860, k = 1.25;
+    const c = document.createElement("canvas"); c.width = W * k; c.height = H * k;
+    const g = c.getContext("2d"); g.scale(k, k);
+    const F = (w, px) => `${w} ${px}px "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
+    const money = `Rs ${Number(amount).toLocaleString("en-US")}.00`;
+    g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H);
+    const hg = g.createLinearGradient(0, 0, W, 0); hg.addColorStop(0, "#4338ca"); hg.addColorStop(1, "#7c3aed");
+    g.fillStyle = hg; g.fillRect(0, 0, W, 118);
+    g.textBaseline = "middle"; g.fillStyle = "#ffffff"; g.font = F(800, 34); g.fillText("DEMO WALLET", 36, 50);
+    g.globalAlpha = 0.85; g.font = F(500, 18); g.fillText("Sample slip for the Mohalla Run demo", 36, 88); g.globalAlpha = 1;
+    g.fillStyle = "#16a34a"; g.beginPath(); g.arc(W / 2, 200, 44, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "#ffffff"; g.lineWidth = 9; g.lineCap = "round"; g.lineJoin = "round";
+    g.beginPath(); g.moveTo(W / 2 - 20, 202); g.lineTo(W / 2 - 5, 217); g.lineTo(W / 2 + 21, 186); g.stroke();
+    g.textAlign = "center"; g.fillStyle = "#111827"; g.font = F(600, 30); g.fillText("Payment successful", W / 2, 284);
+    g.font = F(800, 64); g.fillText(money, W / 2, 360);
+    const d = new Date();
+    const when = d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) + " " + d.toTimeString().slice(0, 5);
+    let y = 452;
+    [["Amount", money], ["Sent to", to], ["From", from], ["Transaction ID", txid], ["Date", when]].forEach(([l, v]) => {
+      g.strokeStyle = "#e5e7eb"; g.lineWidth = 2; g.setLineDash([6, 6]); g.beginPath(); g.moveTo(36, y - 32); g.lineTo(W - 36, y - 32); g.stroke(); g.setLineDash([]);
+      g.textAlign = "left"; g.fillStyle = "#6b7280"; g.font = F(500, 26); g.fillText(l, 36, y);
+      g.textAlign = "right"; g.fillStyle = "#111827"; g.font = F(700, 26); g.fillText(String(v), W - 36, y);
+      y += 62;
+    });
+    g.fillStyle = "#fef2f2"; g.fillRect(0, H - 92, W, 92);
+    g.textAlign = "center"; g.fillStyle = "#b91c1c"; g.font = F(700, 20); g.fillText("SAMPLE SLIP · NOT A REAL RECEIPT", W / 2, H - 58);
+    g.fillStyle = "#9ca3af"; g.font = F(500, 15); g.fillText("Made by the live demo and read back with OCR", W / 2, H - 30);
+    return c;
+  }
+  function custBalance() {
+    const c = S.ledger && (S.ledger.customers || []).find((x) => x.customer_id === S.cust);
+    return c ? c.balance_pkr : 0;
+  }
+  function openAttach() {
+    const owed = custBalance(), part = Math.max(10, Math.round(owed / 20) * 10);
+    const el = $("#attach");
+    el.innerHTML = `
+      <button type="button" data-attach="full"${owed ? "" : " disabled"}><i style="--c:#e4dcff">🧾</i><span>Payment slip<b>${owed ? rs(owed) : "no udhaar"}</b></span></button>
+      <button type="button" data-attach="part"${owed > 20 ? "" : " disabled"}><i style="--c:#ffe5cc">🪙</i><span>Part payment<b>${owed > 20 ? rs(part) : "-"}</b></span></button>
+      <button type="button" data-attach="again"${S.lastSlip ? "" : " disabled"}><i style="--c:#ffd7df">♻️</i><span>Same slip<b>reuse test</b></span></button>
+      <button type="button" data-attach="upload"><i style="--c:#cdf3e3">🖼️</i><span>Gallery<b>real screenshot</b></span></button>`;
+    el.hidden = false;
+  }
+  async function sendImage(dataUrl, src) {
+    const mid = "wamid.img." + uid();
+    S.imgs[mid] = dataUrl;
+    S.opt = { mid, stage: "Reading the amount…" };
+    if (S.thread) render();
+    const r = await ocrRead(src || dataUrl);
+    S.opt = { mid, stage: r.text ? "Matching it to the khata…" : "Sending to the shop…" };
+    if (S.thread) render();
+    try {
+      const res = await api("POST", "/api/payproof", { message_id: mid, customer_id: S.cust, image: dataUrl, ocr_text: r.text, ocr_engine: r.engine, ocr_ms: r.ms });
+      const p = res.proof;
+      if (p.flags.includes("duplicate_txid")) toast(`⚠️ Transaction ID ${p.txid} was already used · flagged for the owner`, "warn");
+      else if (p.amount_pkr) toast(`📷 Screenshot read: ${rs(p.amount_pkr)}${p.txid ? " · TxID " + p.txid : ""} · the owner confirms with one tap`);
+      else toast("📷 The amount could not be read · the owner will check the screenshot", "warn");
+      pop(660);
+    } catch (e) {
+      toast(e.message, "error");
+    }
+    S.opt = null;
+    await tick();
+  }
+  async function sendSlip(kind) {
+    const owed = custBalance();
+    let amount, txid;
+    if (kind === "again" && S.lastSlip) ({ amount, txid } = S.lastSlip);
+    else {
+      amount = kind === "part" ? Math.max(10, Math.round(owed / 20) * 10) : owed;
+      txid = String(Math.floor(1e9 + Math.random() * 9e9));
+    }
+    if (!amount) return toast("This customer has no udhaar to pay", "warn");
+    S.lastSlip = { amount, txid };
+    const canvas = drawSlip({ amount, txid, to: S.boot.shop_name, from: (S.thread && S.thread.customer_name) || "Customer" });
+    await sendImage(canvas.toDataURL("image/png"), canvas);
+  }
+  async function shrink(file) {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+    const k = Math.min(1, 1100 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    let q = 0.85, url = c.toDataURL("image/jpeg", q);
+    while (url.length > 520000 && q > 0.4) { q -= 0.15; url = c.toDataURL("image/jpeg", q); }
+    return { url, canvas: c };
+  }
+  $("#attach-btn").addEventListener("click", (e) => { e.preventDefault(); const el = $("#attach"); if (el.hidden) openAttach(); else el.hidden = true; });
+  $("#cam-btn").addEventListener("click", (e) => { e.preventDefault(); $("#file-in").click(); });
+  $("#attach").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-attach]");
+    if (!b || b.disabled) return;
+    $("#attach").hidden = true;
+    if (b.dataset.attach === "upload") $("#file-in").click(); else sendSlip(b.dataset.attach);
+  });
+  $("#file-in").addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    try { const { url, canvas } = await shrink(f); await sendImage(url, canvas); } catch (err) { toast("Could not open that image", "error"); }
+  });
+  document.addEventListener("click", (e) => { const el = $("#attach"); if (el && !el.hidden && !e.target.closest("#attach, #attach-btn")) el.hidden = true; });
+
   function clock() { $("#clock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M$/i, ""); }
 
   async function boot() {
@@ -707,6 +904,7 @@
     fillCustomers(); updateSendIcon(); clock(); setInterval(clock, 30000);
     await tick();
     setInterval(() => { if (!document.hidden) tick(); }, 1200);
+    setTimeout(() => ocrReady().catch(() => {}), 1500);   // warm up the slip reader in the background
   }
   boot().catch((e) => toast("Could not load: " + e.message, "error"));
 })();
