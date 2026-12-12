@@ -7,10 +7,14 @@
   <link rel="stylesheet" href="/static/live.css">
   <style>
     .wrap { max-width: 1280px; margin: 0 auto; padding: 1rem 1.2rem 2rem; display: grid; gap: 1rem; grid-template-columns: 1.05fr 1fr; align-items: start; }
-    .hero { max-width: 1280px; margin: 0 auto; padding: .4rem 1.2rem 0; display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
+    .hero { max-width: 1242px; margin: 1rem auto 0; padding: 1rem 1.15rem;
+      display: flex; gap: .85rem 1.2rem; align-items: center; flex-wrap: wrap;
+      background: linear-gradient(105deg, #10352d, #102124 75%);
+      border: 1px solid #28564a; border-radius: 16px; }
     .seg { display: inline-flex; background: rgba(255,255,255,.05); border: 1px solid var(--cc-line); border-radius: 999px; padding: 3px; }
     .seg button { background: transparent; color: var(--cc-muted); font-weight: 700; font-size: .8rem; padding: .38rem .8rem; border-radius: 999px; }
     .seg button.on { background: var(--cc-teal); color: #fff; }
+    .seg button:focus-visible, .cr button:focus-visible { outline: 2px solid #c9f6df; outline-offset: 3px; }
     .why { color: var(--cc-muted); font-size: .84rem; flex: 1 1 320px; }
     .cr { display: grid; grid-template-columns: 64px 1fr; gap: .8rem; border: 1px solid var(--cc-line); border-radius: 16px; padding: .8rem .9rem; margin-bottom: .7rem;
           background: rgba(255,255,255,.03); position: relative; }
@@ -19,7 +23,8 @@
     .ring::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #0b1a1c; }
     .ring b { position: relative; z-index: 1; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
     .ring small { position: absolute; bottom: -1.15rem; left: 0; right: 0; text-align: center; font-size: .62rem; color: var(--cc-muted); }
-    .cr h3 { margin: 0; font-size: .98rem; display: flex; gap: .45rem; align-items: center; flex-wrap: wrap; }
+    .cr h3 { margin: 0; font-size: 1.08rem; line-height: 1.35; display: flex; gap: .45rem; align-items: center; flex-wrap: wrap; }
+    .cr.top1 h3 { color: #e4fff1; }
     .cr .meta { color: var(--cc-muted); font-size: .78rem; margin: .15rem 0 .35rem; }
     .vd { font-size: .66rem; font-weight: 800; padding: .1rem .45rem; border-radius: 999px; }
     .vd.best { background: rgba(37,211,102,.16); color: #7cf0b0; } .vd.good { background: rgba(95,180,255,.15); color: #a9d4ff; } .vd.weak { background: rgba(255,255,255,.08); color: var(--cc-muted); }
@@ -65,7 +70,18 @@
     .rules { max-width: 1280px; margin: 0 auto; padding: 0 1.2rem 2rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; }
     .rules div { border: 1px solid var(--cc-line); border-radius: 12px; padding: .6rem .7rem; font-size: .78rem; color: var(--cc-muted); background: rgba(255,255,255,.02); }
     .rules b { color: var(--cc-ink); display: block; margin-bottom: .15rem; }
+    @media (max-width: 1280px) { .hero { margin-inline: 1.2rem; } }
     @media (max-width: 1050px) { .wrap { grid-template-columns: 1fr; } .rules { grid-template-columns: 1fr 1fr; } .form { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 520px) {
+      .wrap { padding-inline: .75rem; }
+      .hero { margin-inline: .75rem; }
+      .cr { grid-template-columns: 46px minmax(0, 1fr); gap: .65rem; }
+      .ring { width: 46px; height: 46px; }
+      .ring::after { inset: 4px; }
+      .ring b { font-size: .95rem; }
+      .parts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .rules { grid-template-columns: 1fr; padding-inline: .75rem; }
+    }
   </style>
 </head>
 <body>
@@ -92,7 +108,7 @@
     <div><b>🧪 Labelled estimates</b>Creators and fans are synthetic. Order estimates assume 0.4% of local viewers order, until real results replace that.</div>
   </div>
   <div id="toast" role="status"></div>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="/static/vendor/qrcode.min.js"></script>
   <script>
   (() => {
     const $ = (s) => document.querySelector(s);
