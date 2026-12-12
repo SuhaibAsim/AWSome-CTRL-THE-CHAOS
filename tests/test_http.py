@@ -88,3 +88,30 @@ class HttpAcceptance(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TunnelGuardTests(unittest.TestCase):
+    def setUp(self):
+        self.t = TempStore()
+        self.server = make_server(self.t.store, "127.0.0.1", 0, quiet=True)
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.t.close()
+
+    def post(self, path, headers=None):
+        req = urllib.request.Request(self.base + path, data=b"{}", method="POST",
+                                     headers={"Content-Type": "application/json", **(headers or {})})
+        try:
+            with urllib.request.urlopen(req) as resp:
+                return resp.status
+        except urllib.error.HTTPError as err:
+            return err.code
+
+    def test_reset_works_on_the_laptop_but_not_through_a_public_tunnel(self):
+        self.assertEqual(self.post("/api/demo/reset", {"Cf-Connecting-Ip": "203.0.113.7"}), 403)
+        self.assertEqual(self.post("/api/demo/reset", {"X-Forwarded-For": "203.0.113.7"}), 403)
+        self.assertEqual(self.post("/api/demo/reset"), 200)

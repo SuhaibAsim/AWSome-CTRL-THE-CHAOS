@@ -96,6 +96,10 @@ def _order(store: Store, order_id: int) -> dict:
         return orders.order_view(store, c, orders.get_order(c, order_id))
 
 
+LAPTOP_ONLY = {"/api/demo/reset"}
+FORWARDED_HEADERS = ("Cf-Connecting-Ip", "Cf-Ray", "X-Forwarded-For", "X-Forwarded-Host")
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "MohallaRun/0.1"
     routes: List[Route] = []
@@ -139,6 +143,11 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path
         if method == "GET" and not path.startswith("/api/"):
             return self._static(path)
+        if path in LAPTOP_ONLY and method == "POST":
+            if self.client_address[0] not in ("127.0.0.1", "::1") or any(
+                self.headers.get(h) for h in FORWARDED_HEADERS
+            ):
+                return self._send(403, {"error": "Reset is available only in the laptop's local demo."})
         for m_, pattern, fn in self.routes:
             if m_ != method:
                 continue

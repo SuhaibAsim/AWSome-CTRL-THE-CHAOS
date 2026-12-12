@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mohalla Pulse · what the neighbourhood is buying</title>
   <link rel="stylesheet" href="/static/live.css">
+  <link rel="stylesheet" href="/static/theme.css">
   <style>
     .wrap { max-width: 1240px; margin: 0 auto; padding: 1.1rem 1.2rem 2rem; display: grid; gap: 1rem;
       grid-template-columns: 1.3fr 1fr; grid-template-areas: "top recs" "top rise" "priv priv"; }
@@ -12,45 +13,45 @@
     .hero { padding: 1.1rem 1.2rem 0; max-width: 1240px; margin: 0 auto; }
     .hero h2 { margin: 0; font-size: 1.6rem; } .hero p { color: var(--cc-muted); margin: .3rem 0 0; }
     .chips { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .7rem; }
-    .chips span { background: rgba(255,255,255,.06); border: 1px solid var(--cc-line); border-radius: 999px; padding: .2rem .65rem; font-size: .78rem; }
+    .chips span { background: rgba(17,24,39,.04); border: 1px solid var(--cc-line); border-radius: 999px; padding: .2rem .65rem; font-size: .78rem; }
     .rowi { display: grid; grid-template-columns: 26px 1.4fr 2fr 90px 64px; gap: .6rem; align-items: center; padding: .5rem 0; border-bottom: 1px dashed var(--cc-line); }
     .rank { color: var(--cc-muted); font-weight: 800; }
     .nm b { display: block; font-size: .92rem; } .nm small { color: var(--cc-muted); font-size: .72rem; }
-    .hb { height: 12px; background: #0c1a1c; border-radius: 999px; overflow: hidden; border: 1px solid var(--cc-line); }
+    .hb { height: 12px; background: #eef0f3; border-radius: 999px; overflow: hidden; border: 1px solid var(--cc-line); }
     .hb div { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #00a884, #25d366); width: 0; transition: width 1s cubic-bezier(.2,.9,.2,1); }
     .num { text-align: right; font-variant-numeric: tabular-nums; font-size: .82rem; }
     .tr { font-size: .78rem; font-weight: 800; text-align: right; } .up { color: var(--cc-green); } .down { color: var(--cc-red); }
     .spark { width: 90px; height: 26px; }
-    .rec { border: 1px solid var(--cc-line); border-radius: 14px; padding: .75rem .8rem; margin-bottom: .55rem; background: rgba(255,255,255,.03); }
+    .rec { border: 1px solid var(--cc-line); border-radius: 14px; padding: .75rem .8rem; margin-bottom: .55rem; background: rgba(17,24,39,.02); }
     .rec .h { display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; }
     .rec .h b { font-size: 1rem; } .rec .money { color: var(--cc-green); font-weight: 900; font-size: 1.05rem; white-space: nowrap; }
     .rec small { color: var(--cc-muted); display: block; margin: .2rem 0 .45rem; }
     .rise { display: grid; grid-template-columns: repeat(2, 1fr); gap: .55rem; }
-    .rise div { border: 1px solid var(--cc-line); border-radius: 12px; padding: .6rem .7rem; background: rgba(255,255,255,.03); }
+    .rise div { border: 1px solid var(--cc-line); border-radius: 12px; padding: .6rem .7rem; background: rgba(17,24,39,.02); }
     .rise b { display: block; } .rise .big { font-size: 1.5rem; font-weight: 900; color: var(--cc-green); }
     .priv { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
     .priv ul { margin: .2rem 0; padding-left: 1.1rem; line-height: 1.7; font-size: .88rem; }
-    pre.payload { background: #0c1a1c; border: 1px solid var(--cc-line); border-radius: 12px; padding: .7rem; font-size: .74rem; max-height: 230px; overflow: auto; margin: .5rem 0; }
+    pre.payload { background: #eef0f3; border: 1px solid var(--cc-line); border-radius: 12px; padding: .7rem; font-size: .74rem; max-height: 230px; overflow: auto; margin: .5rem 0; }
     @media (max-width: 1000px) { .wrap { grid-template-columns: 1fr; grid-template-areas: "top" "recs" "rise" "priv"; } .priv { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
   <header class="top">
-    <div class="logo"><div class="mark">📈</div><div><h1>Mohalla Pulse <span class="live-dot">NETWORK</span></h1>
+    <div class="logo"><div class="mark">M</div><div><h1>Mohalla Pulse <span class="live-dot">NETWORK</span></h1>
       <small>Anonymous demand insights across many kiryana shops</small></div></div>
     <span class="badge-syn">Synthetic network data</span>
     <div class="top-actions" style="margin-left:auto">
-      <a class="pill-btn" href="/static/live.html">← Live demo</a><a class="pill-btn" href="/static/khata.html">📒 Khata book</a>
+      <a class="pill-btn" href="/static/live.html">← Live demo</a><a class="pill-btn" href="/static/khata.html">Khata book</a>
     </div>
   </header>
   <div class="hero"><h2>What is the neighbourhood buying this week?</h2>
     <p>Every shop on Mohalla Run can opt in to share <b>anonymous weekly totals</b>. Together they show trends no single shop can see, and which items your shop is missing.</p>
     <div class="chips" id="chips"></div></div>
   <div class="wrap">
-    <section class="panel a-top"><h2>🔥 Top sellers across the network <span class="tag">units per shop · last week · 8-week trend</span></h2><div id="top"></div></section>
-    <section class="panel a-recs"><h2>💡 Recommended for your shop <span class="tag">you don't stock these yet</span></h2><div id="recs"></div></section>
-    <section class="panel a-rise"><h2>🚀 Rising fastest <span class="tag">last 4 weeks vs previous 4</span></h2><div class="rise" id="rise"></div></section>
-    <section class="panel a-priv"><h2>🔒 How the data stays anonymous <span class="tag" id="opt-tag">opt-in</span></h2>
+    <section class="panel a-top"><h2>Top sellers across the network <span class="tag">units per shop · last week · 8-week trend</span></h2><div id="top"></div></section>
+    <section class="panel a-recs"><h2>Recommended for your shop <span class="tag">you don't stock these yet</span></h2><div id="recs"></div></section>
+    <section class="panel a-rise"><h2>Rising fastest <span class="tag">last 4 weeks vs previous 4</span></h2><div class="rise" id="rise"></div></section>
+    <section class="panel a-priv"><h2>How the data stays anonymous <span class="tag" id="opt-tag">opt-in</span></h2>
       <div class="priv"><ul id="rules"></ul>
         <div><b>Exactly what your shop shares this week:</b><pre class="payload" id="payload">…</pre>
           <div class="act-foot"><button class="go" id="share" type="button">Share anonymous totals</button>
@@ -70,7 +71,7 @@
     const spark = (vals, up) => {
       const max = Math.max(...vals), min = Math.min(...vals), w = 90, h = 26;
       const pts = vals.map((v, i) => `${(i * w / (vals.length - 1)).toFixed(1)},${(h - 3 - (max === min ? 10 : (v - min) * (h - 6) / (max - min))).toFixed(1)}`).join(" ");
-      return `<svg class="spark" viewBox="0 0 ${w} ${h}"><polyline points="${pts}" fill="none" stroke="${up ? "#25d366" : "#ff6b6b"}" stroke-width="2" stroke-linecap="round"/></svg>`;
+      return `<svg class="spark" viewBox="0 0 ${w} ${h}"><polyline points="${pts}" fill="none" stroke="${up ? "#25d366" : "#d64b40"}" stroke-width="2" stroke-linecap="round"/></svg>`;
     };
     async function load() {
       const p = await api("GET", "/api/pulse");

@@ -14,12 +14,27 @@ WhatsApp group by hand (demo-only path).
 """
 from __future__ import annotations
 
+import json
+
 from typing import List, Optional
 
 from .errors import Conflict, NotFound, ValidationError
 from .store import Store
 
 SUPERSEDABLE_KINDS = ("help", "clarification", "options", "summary", "confirmation")
+# Replies that go out without the owner's tap when the customer is on the phone demo (see phone.py).
+# Decisions stay with the owner: udhaar, confirming orders, reminders, purchase orders and creator deals.
+AUTO_REPLY_KINDS = ("help", "clarification", "options", "summary", "confirmation", "receipt", "khata_update",
+                    "payment_claim")
+AUTO_REPLY_KEY = "auto_reply_customers"
+
+
+def auto_reply_for(c, recipient: str) -> bool:
+    row = c.execute("SELECT value FROM meta WHERE key=?", (AUTO_REPLY_KEY,)).fetchone()
+    try:
+        return bool(row) and recipient in json.loads(row["value"])
+    except (TypeError, ValueError):
+        return False
 
 
 def create_draft(store: Store, c, *, recipient: str, recipient_kind: str, kind: str, body: str,
@@ -35,7 +50,15 @@ def create_draft(store: Store, c, *, recipient: str, recipient_kind: str, kind: 
         " VALUES (?, ?, ?, ?, ?, ?, 'draft', ?)",
         (recipient, recipient_kind, order_id, run_id, kind, body, store.stamp()),
     )
-    return int(cur.lastrowid)
+    draft_id = int(cur.lastrowid)
+    if (store.settings.outbound_mode == "demo" and recipient_kind == "customer"
+            and kind in AUTO_REPLY_KINDS and auto_reply_for(c, recipient)):
+        now = store.stamp()
+        c.execute("UPDATE drafts SET status='sent', decided_at=?, sent_at=?, provider='demo-inbox' WHERE draft_id=?",
+                  (now, now, draft_id))
+        store.log_event("auto_reply", f"Simulated reply ({kind}) shown to {recipient}",
+                        draft_id=draft_id)
+    return draft_id
 
 
 def _get(c, draft_id: int):

@@ -24,7 +24,7 @@
   let toastT = null;
   function toast(msg, kind = "") {
     const t = $("#toast");
-    t.textContent = msg;
+    t.textContent = String(msg).replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s↺↻→]+/u, "");
     t.className = "show " + kind;
     clearTimeout(toastT);
     toastT = setTimeout(() => { t.className = ""; }, kind === "error" ? 6000 : 4200);
@@ -76,6 +76,20 @@
     seen: new Set(), seenEvents: new Set(), first: true, sig: {}, ticking: false, riderSel: {}, busy: false, voice: {},
     proofs: { pending: [], recent: [], by_message: {} }, imgs: {}, imgLoading: {}, opt: null, lastSlip: null,
   };
+  // Opened on a phone: show only the chat, as this phone's own customer, with replies that need no owner tap.
+  const ON_PHONE = /[?&]phone=1\b/.test(location.search) || (window.matchMedia && matchMedia("(max-width: 760px)").matches);
+  const IS_LOOPBACK = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  const IS_PRIVATE_LAN = /^(?:192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(location.hostname);
+  if (ON_PHONE) {
+    document.body.classList.add("on-phone");
+    let id = null;
+    try { id = localStorage.getItem("mohalla-phone-id"); } catch (e) { /* storage blocked */ }
+    if (!id || !/^demo:phone-[a-z0-9]{4,12}$/.test(id)) {
+      id = "demo:phone-" + Math.random().toString(36).slice(2, 8);
+      try { localStorage.setItem("mohalla-phone-id", id); } catch (e) { /* fine: a new id next time */ }
+    }
+    S.cust = id;
+  }
 
   function paint(sel, data, html) {
     const sig = JSON.stringify(data);
@@ -107,7 +121,7 @@
     const changed = paint("#chat", { msgs, q: t.quick_replies, pending, editOpen, v: Object.keys(S.voice), im: Object.keys(S.imgs),
       op: S.opt && S.opt.mid, pr: (S.proofs.recent || []).map((p) => p.proof_id + p.status) }, () => {
       let h = `<div class="chip-day">Today</div>
-        <div class="chip-sys">🧪 Demo chat with synthetic data · every reply is approved by the shop owner before it is sent</div>`;
+        <div class="chip-sys">${ON_PHONE ? "Demo chat. Replies are automatic; the shop still approves udhaar and payments." : "Demo chat with made-up data. The shop owner approves every reply before it is sent."}</div>`;
       msgs.forEach((m, i) => {
         const key = (m.type === "in" ? "i:" + m.message_id : "o:" + m.draft_id);
         const isNew = !S.first && !S.seen.has(key);
@@ -135,8 +149,8 @@
         }
       });
       if (S.opt && !msgs.some((m) => m.message_id === S.opt.mid)) h += imgBubble(S.opt.mid, `<span class="meta">${hm(new Date().toISOString())}</span>`, true);
-      if (pending) h += `<div class="chip-sys">✋ Reply drafted · waiting for the shop owner's approval</div>`;
-      if (editOpen) h += `<div class="chip-sys">✏️ Order confirmed · you can still add or change items for 10 minutes - just send them here</div>`;
+      if (pending) h += `<div class="chip-sys">The shop is checking your message</div>`;
+      if (editOpen) h += `<div class="chip-sys">Order confirmed. You can still add or change items for 10 minutes.</div>`;
       return h;
     });
     if (changed) {
@@ -168,10 +182,11 @@
     if (!payload.text) return;
     S.busy = true; S.typing = true; renderHeader();
     try {
-      const [res] = await Promise.all([api("POST", "/api/intake", payload), sleep(650)]);
+      const [res] = await Promise.all([api("POST", ON_PHONE ? "/api/phone/message" : "/api/intake", payload), sleep(650)]);
       if (opts.voice) S.voice[payload.message_id] = opts.voice;
       if (!replay) { S.last = payload; $("#replay").disabled = false; }
-      if (res.duplicate) toast("♻️ Same WhatsApp message ID arrived again → ignored. No new order, no new draft, no charge.", "warn");
+      if (ON_PHONE) { /* the phone shows the chat itself; no shop-side toasts */ }
+      else if (res.duplicate) toast("♻️ Same WhatsApp message ID arrived again → ignored. No new order, no new draft, no charge.", "warn");
       else if (res.action === "order_created") toast("🧠 Order understood and priced from the catalog → see the command center");
       else if (res.action === "order_updated") toast("🔁 Reply merged into the open order");
       await tick();
@@ -430,15 +445,15 @@
     });
     paint("#act-foot", [o && o.status, !!S.last], () => {
       const b = [];
-      if (S.last) b.push(`<button class="pill-btn" type="button" data-a="replay">♻️ Replay WhatsApp message (same ID)</button>`);
-      if (o && o.status === "delivered") b.push(`<button class="pill-btn" type="button" data-a="redeliver" data-id="${o.order_id}">♻️ Tap “delivered” again</button>`);
+      if (S.last) b.push(`<button class="pill-btn" type="button" data-a="replay">Replay WhatsApp message (same ID)</button>`);
+      if (o && o.status === "delivered") b.push(`<button class="pill-btn" type="button" data-a="redeliver" data-id="${o.order_id}">Tap “delivered” again</button>`);
       return b.join("");
     });
   }
 
   const GX = (g) => 52 + ((g - 1) % 6) * 83;
   const LANDMARK = { "Main Bazaar": 95, "Masjid Road": 345, "School Road": 455 };
-  const PIN = { needs_clarification: "#f6b445", pending_review: "#f6b445", confirmed: "#5fb4ff", assigned: "#b38bfa", delivered: "#25d366" };
+  const PIN = { needs_clarification: "#d08a1a", pending_review: "#d08a1a", confirmed: "#2f6fe4", assigned: "#7a5ad8", delivered: "#0b8a5f" };
 
   function renderMap(f) {
     const { o, run } = f;
@@ -479,26 +494,26 @@
       const name = String(x.customer_name).split(" ")[0];
       return `<g class="pin">${me ? `<circle class="pulse" cx="${p.x}" cy="${p.y}" r="9" fill="${col}" opacity=".6"/>` : ""}
         <circle cx="${p.x}" cy="${p.y}" r="${me ? 9 : 7.5}" fill="${col}"/>
-        ${x.status === "delivered" ? `<text x="${p.x - 4}" y="${p.y + 3.5}" style="fill:#04260f;font-weight:900">✓</text>` : ""}
+        ${x.status === "delivered" ? `<text x="${p.x - 4}" y="${p.y + 3.5}" style="fill:#ffffff;font-weight:900">✓</text>` : ""}
         <text x="${p.x + 11}" y="${p.y + 3.5}">${esc(name)}${me ? " ★" : ""}</text></g>`;
     }).join("");
     const galis = [1, 2, 3, 4, 5, 6].map((g) => `<line class="street" x1="${GX(g)}" y1="150" x2="${GX(g)}" y2="46"/><text class="lab" x="${GX(g)}" y="40" text-anchor="middle">Gali ${g}</text>`).join("")
       + [7, 8, 9, 10, 11, 12].map((g) => `<line class="street" x1="${GX(g)}" y1="150" x2="${GX(g)}" y2="262"/><text class="lab" x="${GX(g)}" y="278" text-anchor="middle">Gali ${g}</text>`).join("");
     paint("#map", [orders.map((x) => [x.order_id, x.area, x.status]), o && o.order_id, shownRun && [shownRun.run_id, shownRun.status]], () => `
       <svg viewBox="0 0 520 310" role="img" aria-label="Map of the mohalla with order pins and the rider route">
-        <rect x="0" y="0" width="520" height="310" rx="14" fill="#0a1618"/>
-        <rect x="18" y="24" width="484" height="114" rx="10" fill="rgba(37,211,102,.05)" stroke="rgba(37,211,102,.28)" stroke-dasharray="4 4"/>
-        <rect x="18" y="162" width="484" height="126" rx="10" fill="rgba(95,180,255,.05)" stroke="rgba(95,180,255,.28)" stroke-dasharray="4 4"/>
-        <text class="zone" x="24" y="17" fill="#25d366">ZONE A · GALI 1-6</text>
-        <text class="zone" x="24" y="303" fill="#5fb4ff">ZONE B · GALI 7-12</text>
-        <text class="zone" x="400" y="17" fill="#f6b445" text-anchor="middle">ZONE C · MAIN ROAD</text>
+        <rect x="0" y="0" width="520" height="310" rx="12" fill="#f8f9fb"/>
+        <rect x="18" y="24" width="484" height="114" rx="10" fill="rgba(11,138,95,.04)" stroke="rgba(11,138,95,.3)" stroke-dasharray="4 4"/>
+        <rect x="18" y="162" width="484" height="126" rx="10" fill="rgba(36,89,214,.04)" stroke="rgba(36,89,214,.28)" stroke-dasharray="4 4"/>
+        <text class="zone" x="24" y="17" fill="#0b8a5f">ZONE A · GALI 1-6</text>
+        <text class="zone" x="24" y="303" fill="#2459d6">ZONE B · GALI 7-12</text>
+        <text class="zone" x="400" y="17" fill="#b26a00" text-anchor="middle">ZONE C · MAIN ROAD</text>
         ${galis}
         <line class="road" x1="18" y1="150" x2="502" y2="150"/>
         <text class="lab" x="95" y="153.5" text-anchor="middle" style="font-size:8px;fill:#cfe3de">MAIN BAZAAR</text>
         <text class="lab" x="345" y="153.5" text-anchor="middle" style="font-size:8px;fill:#cfe3de">MASJID ROAD</text>
         <text class="lab" x="458" y="153.5" text-anchor="middle" style="font-size:8px;fill:#cfe3de">SCHOOL RD</text>
         ${route}
-        <circle cx="260" cy="150" r="14" fill="#0a1618" stroke="#00a884" stroke-width="2.5"/>
+        <circle cx="260" cy="150" r="14" fill="#ffffff" stroke="#0a7c63" stroke-width="2"/>
         <text x="251" y="156" font-size="15">🏪</text>
         ${pins}
       </svg>`);
@@ -557,7 +572,7 @@
       return `<div class="bal">${rs(cust.balance_pkr)} <small>${esc(cust.customer_name)} owes</small>${paid ? `<span class="paid">PAID ✓</span>` : ""}</div>
         <table class="ledger">${cust.entries.slice(-4).reverse().map((e) => `<tr><td>${hm(e.created_at)}</td><td>${e.kind === "credit_sale" ? "Udhaar sale #" + e.order_id : "Repayment"}</td>
           <td class="r ${e.amount_pkr > 0 ? "plus" : "minus"}">${e.amount_pkr > 0 ? "+" : "−"}${rs(Math.abs(e.amount_pkr))}</td><td class="r"><b>${rs(e.running_balance_pkr)}</b></td></tr>`).join("")}</table>
-        <div class="privacy">🔒 The rider's screen and the S3 manifest never show udhaar or balances.</div>`;
+        <div class="privacy">The rider's screen and the S3 manifest never show udhaar or balances.</div>`;
     });
   }
 
@@ -707,7 +722,7 @@
   });
   $("#replay").addEventListener("click", () => S.last && sendMessage(S.last.text, true));
   $("#modal-close").addEventListener("click", () => $("#modal").close());
-  $("#sound").addEventListener("click", () => { S.sound = !S.sound; $("#sound").textContent = S.sound ? "🔔" : "🔕"; if (S.sound) pop(660); });
+  $("#sound").addEventListener("click", () => { S.sound = !S.sound; $("#sound").textContent = S.sound ? "Sound on" : "Sound off"; if (S.sound) pop(660); });
   $("#reset").addEventListener("click", async () => {
     if (!confirm("Reset all demo data back to the synthetic seed?")) return;
     await act(() => api("POST", "/api/demo/reset"), "↺ Demo reset");
@@ -739,7 +754,7 @@
   function ocrReady() {
     if (OCR.worker) return Promise.resolve(OCR.worker);
     if (!OCR.p) {
-      ocrPill("loading", "🔍 Reader loading…");
+      ocrPill("loading", "Slip reader loading…");
       OCR.p = waitFor(() => window.Tesseract || window.__ocrFailed, 12000).then(() => {
         if (!window.Tesseract) throw new Error("The local slip reader did not load.");
         const base = location.origin + "/static/vendor/receipt-ocr/";
@@ -747,8 +762,8 @@
           workerPath: base + "worker.min.js", corePath: base + "tesseract-core-lstm.wasm.js",
           langPath: base.slice(0, -1), cacheMethod: "none",
         });
-      }).then((w) => { OCR.worker = w; ocrPill("ready", "🔍 Slip reader ready"); return w; })
-        .catch((e) => { OCR.p = null; ocrPill("off", "🔍 Reader offline"); throw e; });
+      }).then((w) => { OCR.worker = w; ocrPill("ready", "Slip reader ready"); return w; })
+        .catch((e) => { OCR.p = null; ocrPill("off", "Slip reader offline"); throw e; });
     }
     return OCR.p;
   }
@@ -889,6 +904,28 @@
   });
   document.addEventListener("click", (e) => { const el = $("#attach"); if (el && !el.hidden && !e.target.closest("#attach, #attach-btn")) el.hidden = true; });
 
+  async function openPhoneModal() {
+    const dlg = $("#phone-modal");
+    dlg.showModal();
+    let url = location.origin + "/static/live.html?phone=1";
+    let hint = IS_LOOPBACK || IS_PRIVATE_LAN ? "" : "The public link opens a separate demo session on the phone.";
+    if (IS_LOOPBACK) {
+      try {
+        const link = await api("GET", "/api/phone/link");
+        url = link.url + "?phone=1";
+        hint = link.reachable ? "" : link.hint || "";
+      } catch (e) { /* keep the page URL */ }
+    }
+    $("#pm-url").textContent = url;
+    $("#pm-hint").textContent = hint;
+    const box = $("#pm-qr");
+    box.textContent = "";
+    if (window.QRCode) new QRCode(box, { text: url, width: 180, height: 180, correctLevel: QRCode.CorrectLevel.M });
+    else box.textContent = "QR library did not load";
+  }
+  $("#phone-btn").addEventListener("click", () => openPhoneModal().catch((e) => toast(e.message, "error")));
+  $("#pm-close").addEventListener("click", () => $("#phone-modal").close());
+
   function clock() { $("#clock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M$/i, ""); }
 
   async function boot() {
@@ -902,6 +939,8 @@
     ].map(([id, l, cls, wid]) => `<div class="kpi ${cls}" id="${wid}"><b id="${id}">${id === "k-retyped" ? "0" : "-"}</b><span>${l}</span></div>`).join("");
     $("#suggest").innerHTML = EXAMPLES.map((t) => `<button type="button" data-sug="${esc(t)}" dir="auto">${esc(t)}</button>`).join("");
     fillCustomers(); updateSendIcon(); clock(); setInterval(clock, 30000);
+    if (ON_PHONE) await api("POST", "/api/phone/join", { customer_id: S.cust });
+    if (!IS_LOOPBACK) $("#reset").hidden = true;
     await tick();
     setInterval(() => { if (!document.hidden) tick(); }, 1200);
     setTimeout(() => ocrReady().catch(() => {}), 1500);   // warm up the slip reader in the background
