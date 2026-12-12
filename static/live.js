@@ -63,14 +63,17 @@
     "1 kilo daal aur doodh, Gali 9, kal subah 11 baje",
   ];
   const KIND = { options: "Delivery options", clarification: "Quick question", summary: "Order noted",
-    confirmation: "Order confirmed", khata_update: "Khata update", help: "How to order" };
+    confirmation: "Order confirmed", khata_update: "Khata update", help: "How to order",
+    receipt: "Receipt", payment_reminder: "Payment reminder" };
   const EVENT_ICON = { intake: "💬", intake_duplicate: "♻️", draft_approved: "✅", draft_discarded: "🗑️", credit_decision: "🤝",
     order_confirmed: "📦", demo_seed: "🏘️", run_approved: "🛵", delivered: "🎉", delivery_duplicate: "♻️", repayment: "💸",
-    reset: "↺", delivery_mode: "🔁", order_cancelled: "✖️", profile: "🏪" };
+    reset: "↺", delivery_mode: "🔁", order_cancelled: "✖️", profile: "🏪", reminder: "🔔", receipt: "🧾",
+    order_edit: "✏️", pulse: "📈" };
+  const EDIT_SECONDS = 10 * 60;   // keep in sync with mohalla_run/edit_window.py
 
   const S = {
     boot: null, cust: "demo:judge", thread: null, shop: null, ledger: null, typing: false, last: null, sound: true,
-    seen: new Set(), seenEvents: new Set(), first: true, sig: {}, ticking: false, riderSel: {}, busy: false,
+    seen: new Set(), seenEvents: new Set(), first: true, sig: {}, ticking: false, riderSel: {}, busy: false, voice: {},
   };
 
   function paint(sel, data, html) {
@@ -86,14 +89,21 @@
     return esc(t).replace(/\*([^*\n]+)\*/g, "<b>$1</b>");
   }
 
-  function renderPhone() {
+  function waveBars(id) {
+    let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    let out = "";
+    for (let i = 0; i < 30; i++) { h = (h * 1103515245 + 12345) >>> 0; out += `<i style="height:${4 + (h % 17)}px"></i>`; }
+    return out;
+  }
+
+  function renderPhone(editOpen) {
     const t = S.thread;
     const msgs = t.messages || [];
     let lastOut = -1; let lastOptions = -1;
     msgs.forEach((m, i) => { if (m.type === "out") { lastOut = i; if (m.kind === "options") lastOptions = i; } });
     const pending = msgs.filter((m) => m.type === "pending").length;
     let fresh = 0;
-    const changed = paint("#chat", { msgs, q: t.quick_replies, pending }, () => {
+    const changed = paint("#chat", { msgs, q: t.quick_replies, pending, editOpen, v: Object.keys(S.voice) }, () => {
       let h = `<div class="chip-day">Today</div>
         <div class="chip-sys">🧪 Demo chat with synthetic data · every reply is approved by the shop owner before it is sent</div>`;
       msgs.forEach((m, i) => {
@@ -102,16 +112,26 @@
         if (m.type !== "pending") S.seen.add(key);
         if (m.type === "in") {
           const read = i < lastOut;
-          h += `<div class="msg out${isNew ? " new" : ""}" dir="auto">${fmtText(m.text)}<span class="meta">${hm(m.at)}<span class="tick${read ? " read" : ""}">✓✓</span></span></div>`;
+          const vn = S.voice[m.message_id];
+          const meta = `<span class="meta">${hm(m.at)}<span class="tick${read ? " read" : ""}">✓✓</span></span>`;
+          if (vn) {
+            h += `<div class="msg out vn${isNew ? " new" : ""}"><div class="vn-row"><button type="button" class="vn-play" data-play="${esc(m.message_id)}">▶</button>
+              <div class="vn-wave">${waveBars(m.message_id)}</div><span class="vn-dur">0:${String(vn.dur).padStart(2, "0")}</span></div>
+              <div class="vn-tx" dir="auto">📝 ${fmtText(m.text)}</div>${meta}</div>`;
+          } else {
+            h += `<div class="msg out${isNew ? " new" : ""}" dir="auto">${fmtText(m.text)}${meta}</div>`;
+          }
         } else if (m.type === "out") {
           if (isNew) fresh += 1;
-          h += `<div class="msg in${isNew ? " new" : ""}" dir="auto">${KIND[m.kind] ? `<span class="kind">${esc(KIND[m.kind])}</span>` : ""}${fmtText(m.text)}<span class="meta">${hm(m.at)}</span></div>`;
+          const rc = m.kind === "receipt";
+          h += `<div class="msg in${rc ? " receipt" : ""}${isNew ? " new" : ""}" dir="auto">${KIND[m.kind] ? `<span class="kind">${esc(KIND[m.kind])}</span>` : ""}${fmtText(m.text)}${rc ? `<button type="button" class="rc-link" data-a="viewreceipt" data-id="${m.order_id}">🔗 View printable receipt</button>` : ""}<span class="meta">${hm(m.at)}</span></div>`;
           if (i === lastOptions && t.quick_replies && t.quick_replies.length) {
             h += `<div class="wa-btns">${t.quick_replies.map((q) => `<button type="button" data-qr="${esc(q.text)}">↩ ${esc(q.label)}</button>`).join("")}</div>`;
           }
         }
       });
       if (pending) h += `<div class="chip-sys">✋ Reply drafted · waiting for the shop owner's approval</div>`;
+      if (editOpen) h += `<div class="chip-sys">✏️ Order confirmed · you can still add or change items for 10 minutes - just send them here</div>`;
       return h;
     });
     if (changed) {
@@ -134,16 +154,17 @@
     $("#ic-mic").style.display = empty ? "" : "none";
   }
 
-  async function sendMessage(text, replay = false) {
+  async function sendMessage(text, replay = false, opts = {}) {
     if (S.busy) return;
     const payload = replay && S.last ? S.last : {
       message_id: "wamid.DEMO" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase(),
-      customer_id: S.cust, text, source: "live-demo",
+      customer_id: S.cust, text, source: opts.source || "live-demo",
     };
     if (!payload.text) return;
     S.busy = true; S.typing = true; renderHeader();
     try {
       const [res] = await Promise.all([api("POST", "/api/intake", payload), sleep(650)]);
+      if (opts.voice) S.voice[payload.message_id] = opts.voice;
       if (!replay) { S.last = payload; $("#replay").disabled = false; }
       if (res.duplicate) toast("♻️ Same WhatsApp message ID arrived again → ignored. No new order, no new draft, no charge.", "warn");
       else if (res.action === "order_created") toast("🧠 Order understood and priced from the catalog → see the command center");
@@ -156,20 +177,50 @@
     }
   }
 
-  // voice (browser speech recognition, demo-only)
+  // voice notes: record audio + browser speech-to-text (Urdu), then the transcript goes through intake
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec = null;
-  function toggleVoice() {
-    if (!SR) { toast("Voice input needs Chrome or Edge", "warn"); return; }
-    if (rec) { rec.stop(); return; }
-    rec = new SR();
-    rec.lang = "ur-PK"; rec.interimResults = true; rec.continuous = false;
-    rec.onresult = (e) => { $("#msg").value = Array.from(e.results).map((r) => r[0].transcript).join(" "); updateSendIcon(); };
-    rec.onerror = (e) => toast("Voice: " + e.error, "warn");
-    rec.onend = () => { rec = null; $("#sendbtn").classList.remove("rec"); updateSendIcon(); };
-    rec.start();
+  let recState = null;
+  async function toggleVoice() {
+    if (recState) { stopVoice(); return; }
+    if (!SR) { toast("Voice notes need Chrome or Edge (browser speech-to-text)", "warn"); return; }
+    const st = { transcript: "", interim: "", chunks: [], t0: Date.now(), media: null, stream: null, srEnded: false };
+    try {
+      st.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      st.media = new MediaRecorder(st.stream);
+      st.media.ondataavailable = (e) => { if (e.data && e.data.size) st.chunks.push(e.data); };
+      st.media.start();
+    } catch (e) { /* no recording available: transcript only */ }
+    st.sr = new SR();
+    st.sr.lang = "ur-PK"; st.sr.interimResults = true; st.sr.continuous = true;
+    st.sr.onresult = (e) => {
+      let fin = "", inter = "";
+      for (const r of e.results) { if (r.isFinal) fin += r[0].transcript + " "; else inter += r[0].transcript; }
+      st.transcript = fin.trim(); st.interim = inter;
+      $("#msg").placeholder = "🔴 " + ((st.transcript + " " + st.interim).trim() || "Listening…");
+    };
+    st.sr.onerror = (e) => { if (e.error !== "no-speech") toast("Voice: " + e.error, "warn"); };
+    st.sr.onend = () => { st.srEnded = true; };
+    st.sr.start();
+    recState = st;
     $("#sendbtn").classList.add("rec");
-    toast("🎙️ Listening… speak the order in Urdu (demo: browser speech-to-text)");
+    $("#msg").placeholder = "🔴 Recording voice note… tap again to send";
+    toast("🎙️ Recording a voice note - speak the order in Urdu, then tap the button again");
+  }
+  function stopVoice() {
+    const st = recState; recState = null;
+    $("#sendbtn").classList.remove("rec");
+    const finish = () => {
+      $("#msg").placeholder = "Message";
+      const text = (st.transcript + " " + st.interim).trim();
+      const dur = Math.max(1, Math.min(59, Math.round((Date.now() - st.t0) / 1000)));
+      const url = st.chunks.length ? URL.createObjectURL(new Blob(st.chunks, { type: st.chunks[0].type || "audio/webm" })) : null;
+      if (st.stream) st.stream.getTracks().forEach((t) => t.stop());
+      if (!text) { toast("Couldn't hear an order - try again closer to the mic, or type it", "warn"); return; }
+      sendMessage(text, false, { source: "voice-note", voice: { url, dur } });
+    };
+    const waitEnd = (n = 0) => ((st.srEnded || n > 15) ? finish() : setTimeout(() => waitEnd(n + 1), 100));
+    try { st.sr.stop(); } catch (e) { /* already stopped */ }
+    if (st.media && st.media.state !== "inactive") { st.media.onstop = () => waitEnd(); st.media.stop(); } else waitEnd();
   }
 
   // ------------------------------------------------------------------ command center helpers
@@ -262,7 +313,7 @@
       || msgs.slice().reverse().find((m) => m.type === "in");
     const replies = msgs.filter((m) => m.type === "in" && m.order_id === o.order_id && m.message_id !== o.source_message_id).length;
     $("#parser-tag").textContent = "parser: " + (o.parser || "deterministic");
-    paint("#ai", [o, src && src.text, replies], () => {
+    paint("#ai", [o, src && src.text, replies, !!(src && S.voice[src.message_id])], () => {
       const priced = o.lines.filter((l) => l.line_total_pkr != null);
       const fee = o.delivery_fee_pkr;
       const facts = [
@@ -272,7 +323,8 @@
         ["Payment", o.payment_label ? o.payment_label + (o.credit_status === "requested" ? " · needs approval" : "") : "asking…"],
         ["Delivery", o.delivery_mode ? o.delivery_mode : "customer choosing"],
       ];
-      return `<div class="said" dir="auto">${src ? highlight(src.text, o) : ""}</div>
+      const fromVoice = src && S.voice[src.message_id];
+      return `${fromVoice ? `<div class="pipe-note" style="margin:0 0 .5rem">🎙️ <b>From a voice note</b> · speech-to-text, then the same parser</div>` : ""}<div class="said" dir="auto">${src ? highlight(src.text, o) : ""}</div>
         ${replies ? `<div class="pipe-note">+ ${replies} follow-up repl${replies === 1 ? "y" : "ies"} merged into the same order</div>` : ""}
         <div class="facts">${facts.map(([k, v]) => `<div class="fact"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>
         <table class="items">${priced.map((l) => `<tr><td>${esc(l.name_roman)}<span class="ur" dir="rtl" lang="ur">${esc(l.name_ur || "")}</span></td>
@@ -306,6 +358,16 @@
       acts.push({ ic: "📦", title: `Confirm order #${o.order_id}`, sub: `Reserves stock · items ${rs(o.subtotal_pkr)} · ${o.delivery_mode} delivery`,
         btns: [{ label: "Confirm", a: "confirm", id: o.order_id }] });
     }
+    if (o && o.status === "confirmed" && !run && o.confirmed_at && (Date.now() - new Date(o.confirmed_at)) / 1000 < EDIT_SECONDS) {
+      acts.push({ ic: "✏️", title: "Edit window open", timer: o.confirmed_at,
+        sub: "The customer can still add or change items on WhatsApp; you'll confirm again", wait: true });
+    }
+    if (o && o.status === "delivered") {
+      const has = (S.thread.messages || []).some((m) => m.kind === "receipt" && m.order_id === o.order_id)
+        || (S.shop.drafts || []).some((d) => d.kind === "receipt" && d.order_id === o.order_id);
+      if (!has) acts.push({ ic: "🧾", title: `Send receipt for order #${o.order_id}`, sub: "Itemised receipt with a verify code · goes out after your approval",
+        btns: [{ label: "Create receipt", a: "receipt", id: o.order_id }, { label: "View", a: "viewreceipt", id: o.order_id, cls: "ghost" }] });
+    }
     if (o && o.status === "confirmed" && o.delivery_mode === "shared" && !run && (!prop || prop.households < 3) && !o.seeded) {
       acts.push({ ic: "🏘️", title: "Neighbours in the same slot (demo)", sub: "Runs 2 synthetic neighbour messages through the same intake",
         btns: [{ label: "+ Add 2 neighbours", a: "seed", id: o.order_id, cls: "ghost" }] });
@@ -323,14 +385,15 @@
     })));
     if (cust && cust.balance_pkr > 0) {
       acts.push({ ic: "💸", title: `Repayment · balance ${rs(cust.balance_pkr)}`, sub: "Partial payments allowed; the running balance updates",
-        btns: [{ label: `+ ${rs(Math.min(200, cust.balance_pkr))} received`, a: "repay", amount: Math.min(200, cust.balance_pkr) }] });
+        btns: [{ label: `+ ${rs(Math.min(200, cust.balance_pkr))} received`, a: "repay", amount: Math.min(200, cust.balance_pkr) },
+          { label: "🔔 Send reminder", a: "remind", cls: "ghost" }] });
     }
     const list = acts.slice(0, 7);
     const nextIdx = list.findIndex((x) => x.btns);
     paint("#acts", [list, S.boot.riders], () => {
       if (!list.length) return `<div class="empty-cc">${o ? "All caught up ✓" : "Waiting for the first WhatsApp order…"}</div>`;
       return list.map((x, i) => `<div class="act${i === nextIdx ? " next" : ""}"><div class="ic">${x.ic}</div>
-        <div class="tx"><b>${esc(x.title)}</b><small>${esc(x.sub || "")}</small></div>
+        <div class="tx"><b>${esc(x.title)}${x.timer ? ` · <span class="cd" data-from="${esc(x.timer)}"></span>` : ""}</b><small>${esc(x.sub || "")}</small></div>
         <div class="bt">${x.wait ? `<span class="waiting"><span class="spinner"></span></span>` : ""}
           ${x.rider ? `<select data-rider-for="${esc(x.rider)}">${S.boot.riders.map((r) => `<option value="${esc(r.rider_id)}"${S.riderSel[x.rider] === r.rider_id ? " selected" : ""}>${esc(r.name.split(" (")[0])}</option>`).join("")}</select>` : ""}
           ${(x.btns || []).map((b) => `<button class="go ${b.cls || ""}" type="button" data-a="${b.a}" data-id="${b.id || ""}" data-d="${b.d || ""}"
@@ -492,8 +555,9 @@
   }
 
   function render() {
-    renderPhone();
     const f = focus();
+    const eo = f.o && f.o.status === "confirmed" && !f.run && f.o.confirmed_at && (Date.now() - new Date(f.o.confirmed_at)) / 1000 < EDIT_SECONDS;
+    renderPhone(!!eo);
     renderPipe(f); renderAI(f); renderActions(f); renderMap(f); renderSave(f); renderKhata(f); renderFeed(); renderKpis();
   }
 
@@ -531,6 +595,13 @@
   });
 
   document.addEventListener("click", async (e) => {
+    const pl = e.target.closest("[data-play]");
+    if (pl) {
+      const v = S.voice[pl.dataset.play];
+      if (v && v.url) { const au = new Audio(v.url); pl.textContent = "❚❚"; au.onended = () => { pl.textContent = "▶"; }; au.play(); }
+      else toast("Transcript only - the browser did not record audio", "warn");
+      return;
+    }
     const qr = e.target.closest("[data-qr]");
     if (qr) { sendMessage(qr.dataset.qr); return; }
     const sug = e.target.closest("[data-sug]");
@@ -564,6 +635,9 @@
         case "repay": await act(() => api("POST", "/api/ledger/repayments", { customer_id: S.cust, amount_pkr: Number(b.dataset.amount),
           note: "Cash at counter (synthetic)", idempotency_key: uid() }), (r) => `💸 Repayment recorded · balance ${rs(r.balance_pkr)}`); break;
         case "replay": await sendMessage(S.last && S.last.text, true); break;
+        case "receipt": await act(() => api("POST", `/api/receipts/${id}/send`), (r) => r.already_created ? "Receipt already created" : "🧾 Receipt drafted - approve it to send on WhatsApp"); break;
+        case "viewreceipt": window.open(`/static/receipt.html?order=${id}`, "_blank", "noopener"); break;
+        case "remind": await act(() => api("POST", "/api/khata/remind", { customer_id: S.cust }), "🔔 Payment reminder drafted - polite, max 1 per 24 h, sent only after approval"); break;
         case "manifest": {
           const m = await api("GET", "/api/manifests/open?ref=" + encodeURIComponent(b.dataset.ref));
           $("#modal-title").textContent = (b.dataset.ref.startsWith("s3://") ? "☁️ Read back from Amazon S3 · " : "Manifest · ") + b.dataset.ref;
@@ -612,6 +686,11 @@
     S.cust = "demo:guest-" + Math.random().toString(36).slice(2, 6);
     fillCustomers(); S.first = true; S.sig = {}; S.last = null; $("#replay").disabled = true; tick();
   });
+
+  setInterval(() => document.querySelectorAll(".cd[data-from]").forEach((el) => {
+    const left = Math.max(0, EDIT_SECONDS - Math.floor((Date.now() - new Date(el.dataset.from)) / 1000));
+    el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left`;
+  }), 500);
 
   function clock() { $("#clock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M$/i, ""); }
 

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Receipt · Mohalla Run</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #e9e4da; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #1b1b1b; padding: 1.5rem; box-sizing: border-box; }
+    .paper { width: 340px; background: #fffdf8; padding: 1.4rem 1.3rem 1.6rem; box-shadow: 0 12px 40px rgba(0,0,0,.18); position: relative;
+      -webkit-mask: radial-gradient(circle 6px at 8px 100%, transparent 98%, #000) 0 0 / 16px 100% repeat-x; mask: radial-gradient(circle 6px at 8px 100%, transparent 98%, #000) 0 0 / 16px 100% repeat-x; }
+    h1 { font-size: 1.05rem; text-align: center; margin: 0; } .c { text-align: center; } .m { color: #666; font-size: .78rem; }
+    hr { border: 0; border-top: 1px dashed #999; margin: .7rem 0; }
+    .row { display: flex; justify-content: space-between; gap: .6rem; font-size: .84rem; margin: .25rem 0; }
+    .tot { font-weight: 900; font-size: 1.05rem; }
+    .stamp { margin: .8rem auto 0; width: fit-content; border: 2px solid #0f6b55; color: #0f6b55; padding: .25rem .6rem; border-radius: 6px; transform: rotate(-4deg); font-weight: 900; letter-spacing: 1px; }
+    .tag { display: block; text-align: center; font-size: .68rem; color: #8a6d00; background: #fff3c4; border-radius: 4px; padding: .15rem; margin-top: .6rem; }
+    button { margin-top: 1rem; width: 100%; padding: .6rem; border: 0; border-radius: 8px; background: #0f6b55; color: #fff; font: inherit; cursor: pointer; }
+    @media print { body { background: #fff; } button { display: none; } .paper { box-shadow: none; } }
+  </style>
+</head>
+<body>
+  <div class="paper" id="r">Loading…</div>
+  <script>
+  (async () => {
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const rs = (n) => "Rs " + Number(n || 0).toLocaleString("en-US");
+    const id = new URLSearchParams(location.search).get("order");
+    const res = await fetch("/api/receipts/" + encodeURIComponent(id || ""));
+    const r = await res.json();
+    const el = document.getElementById("r");
+    if (!res.ok) { el.textContent = r.error || "Receipt not available"; return; }
+    el.innerHTML = `<h1>${esc(r.shop)}</h1><div class="c m">${esc(r.mohalla)}</div><hr>
+      <div class="row"><span>Receipt</span><b>${esc(r.receipt_no)}</b></div><div class="row m"><span>${esc(r.date_label)}</span><span>Order #${r.order_id}</span></div>
+      <div class="row m"><span>Customer</span><span>${esc(r.customer)}</span></div><hr>
+      ${r.lines.map((l) => `<div class="row"><span>${esc(l.label)}<br><span class="m">${l.quantity} × ${rs(l.unit_price_pkr)}</span></span><span>${rs(l.total_pkr)}</span></div>`).join("")}
+      <div class="row"><span>Delivery (${esc(r.delivery_mode)})</span><span>${rs(r.delivery_fee_pkr)}</span></div><hr>
+      <div class="row tot"><span>TOTAL</span><span>${rs(r.total_pkr)}</span></div>
+      <div class="row m"><span>Payment</span><span style="text-align:right">${esc(r.payment)}</span></div><hr>
+      <div class="c m">Receipt code: <b>${esc(r.verify_code)}</b></div><div class="stamp">DELIVERED ✓</div>
+      <div class="c" style="margin-top:.7rem">Shukriya! 🙏</div><span class="tag">${esc(r.label)}</span>
+      <button onclick="window.print()">Print / save as PDF</button>`;
+  })();
+  </script>
+</body>
+</html>

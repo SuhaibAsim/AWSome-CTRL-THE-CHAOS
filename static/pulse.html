@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mohalla Pulse · what the neighbourhood is buying</title>
+  <link rel="stylesheet" href="/static/live.css">
+  <style>
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 1.1rem 1.2rem 2rem; display: grid; gap: 1rem;
+      grid-template-columns: 1.3fr 1fr; grid-template-areas: "top recs" "top rise" "priv priv"; }
+    .a-top { grid-area: top; } .a-recs { grid-area: recs; } .a-rise { grid-area: rise; } .a-priv { grid-area: priv; }
+    .hero { padding: 1.1rem 1.2rem 0; max-width: 1240px; margin: 0 auto; }
+    .hero h2 { margin: 0; font-size: 1.6rem; } .hero p { color: var(--cc-muted); margin: .3rem 0 0; }
+    .chips { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .7rem; }
+    .chips span { background: rgba(255,255,255,.06); border: 1px solid var(--cc-line); border-radius: 999px; padding: .2rem .65rem; font-size: .78rem; }
+    .rowi { display: grid; grid-template-columns: 26px 1.4fr 2fr 90px 64px; gap: .6rem; align-items: center; padding: .5rem 0; border-bottom: 1px dashed var(--cc-line); }
+    .rank { color: var(--cc-muted); font-weight: 800; }
+    .nm b { display: block; font-size: .92rem; } .nm small { color: var(--cc-muted); font-size: .72rem; }
+    .hb { height: 12px; background: #0c1a1c; border-radius: 999px; overflow: hidden; border: 1px solid var(--cc-line); }
+    .hb div { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #00a884, #25d366); width: 0; transition: width 1s cubic-bezier(.2,.9,.2,1); }
+    .num { text-align: right; font-variant-numeric: tabular-nums; font-size: .82rem; }
+    .tr { font-size: .78rem; font-weight: 800; text-align: right; } .up { color: var(--cc-green); } .down { color: var(--cc-red); }
+    .spark { width: 90px; height: 26px; }
+    .rec { border: 1px solid var(--cc-line); border-radius: 14px; padding: .75rem .8rem; margin-bottom: .55rem; background: rgba(255,255,255,.03); }
+    .rec .h { display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; }
+    .rec .h b { font-size: 1rem; } .rec .money { color: var(--cc-green); font-weight: 900; font-size: 1.05rem; white-space: nowrap; }
+    .rec small { color: var(--cc-muted); display: block; margin: .2rem 0 .45rem; }
+    .rise { display: grid; grid-template-columns: repeat(2, 1fr); gap: .55rem; }
+    .rise div { border: 1px solid var(--cc-line); border-radius: 12px; padding: .6rem .7rem; background: rgba(255,255,255,.03); }
+    .rise b { display: block; } .rise .big { font-size: 1.5rem; font-weight: 900; color: var(--cc-green); }
+    .priv { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .priv ul { margin: .2rem 0; padding-left: 1.1rem; line-height: 1.7; font-size: .88rem; }
+    pre.payload { background: #0c1a1c; border: 1px solid var(--cc-line); border-radius: 12px; padding: .7rem; font-size: .74rem; max-height: 230px; overflow: auto; margin: .5rem 0; }
+    @media (max-width: 1000px) { .wrap { grid-template-columns: 1fr; grid-template-areas: "top" "recs" "rise" "priv"; } .priv { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="logo"><div class="mark">📈</div><div><h1>Mohalla Pulse <span class="live-dot">NETWORK</span></h1>
+      <small>Anonymous demand insights across many kiryana shops</small></div></div>
+    <span class="badge-syn">Synthetic network data</span>
+    <div class="top-actions" style="margin-left:auto">
+      <a class="pill-btn" href="/static/live.html">← Live demo</a><a class="pill-btn" href="/static/khata.html">📒 Khata book</a>
+    </div>
+  </header>
+  <div class="hero"><h2>What is the neighbourhood buying this week?</h2>
+    <p>Every shop on Mohalla Run can opt in to share <b>anonymous weekly totals</b>. Together they show trends no single shop can see, and which items your shop is missing.</p>
+    <div class="chips" id="chips"></div></div>
+  <div class="wrap">
+    <section class="panel a-top"><h2>🔥 Top sellers across the network <span class="tag">units per shop · last week · 8-week trend</span></h2><div id="top"></div></section>
+    <section class="panel a-recs"><h2>💡 Recommended for your shop <span class="tag">you don't stock these yet</span></h2><div id="recs"></div></section>
+    <section class="panel a-rise"><h2>🚀 Rising fastest <span class="tag">last 4 weeks vs previous 4</span></h2><div class="rise" id="rise"></div></section>
+    <section class="panel a-priv"><h2>🔒 How the data stays anonymous <span class="tag" id="opt-tag">opt-in</span></h2>
+      <div class="priv"><ul id="rules"></ul>
+        <div><b>Exactly what your shop shares this week:</b><pre class="payload" id="payload">…</pre>
+          <div class="act-foot"><button class="go" id="share" type="button">Share anonymous totals</button>
+          <span class="pipe-note" id="shared-note"></span></div></div></div></section>
+  </div>
+  <div id="toast" role="status"></div>
+  <script>
+  (() => {
+    const $ = (s) => document.querySelector(s);
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const rs = (n) => "Rs " + Number(n || 0).toLocaleString("en-US");
+    const toast = (m, k = "") => { const t = $("#toast"); t.textContent = m; t.className = "show " + k; setTimeout(() => t.className = "", 3800); };
+    async function api(method, path, body) {
+      const r = await fetch(path, { method, headers: body ? {"Content-Type": "application/json"} : {}, body: body ? JSON.stringify(body) : undefined });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error || r.statusText); return d;
+    }
+    const spark = (vals, up) => {
+      const max = Math.max(...vals), min = Math.min(...vals), w = 90, h = 26;
+      const pts = vals.map((v, i) => `${(i * w / (vals.length - 1)).toFixed(1)},${(h - 3 - (max === min ? 10 : (v - min) * (h - 6) / (max - min))).toFixed(1)}`).join(" ");
+      return `<svg class="spark" viewBox="0 0 ${w} ${h}"><polyline points="${pts}" fill="none" stroke="${up ? "#25d366" : "#ff6b6b"}" stroke-width="2" stroke-linecap="round"/></svg>`;
+    };
+    async function load() {
+      const p = await api("GET", "/api/pulse");
+      $("#chips").innerHTML = [`${p.network.shops} shops`, `${p.network.areas} areas`, `${p.network.weeks} weeks`, `${p.network.products} products`,
+        `shown only if ≥ ${p.network.k_min} shops sell it`, p.you.opted_in ? "✅ your shop is contributing" : "your shop: not sharing yet"]
+        .map((c) => `<span>${esc(c)}</span>`).join("");
+      const max = Math.max(...p.top_items.map((x) => x.units_per_shop_week));
+      $("#top").innerHTML = p.top_items.map((x, i) => `<div class="rowi"><span class="rank">${i + 1}</span>
+        <div class="nm"><b>${esc(x.name)}</b><small>${esc(x.category)} · ${x.penetration_pct}% of shops${x.in_your_catalog ? " · you stock it" : ""}</small></div>
+        <div class="hb"><div data-w="${Math.round(100 * x.units_per_shop_week / max)}"></div></div>
+        ${spark(x.sparkline, x.trend_pct >= 0)}<span class="tr ${x.trend_pct >= 0 ? "up" : "down"}">${x.trend_pct >= 0 ? "▲" : "▼"} ${Math.abs(x.trend_pct)}%</span></div>`).join("");
+      requestAnimationFrame(() => document.querySelectorAll(".hb div").forEach((d) => d.style.width = d.dataset.w + "%"));
+      $("#recs").innerHTML = p.recommendations.map((r) => `<div class="rec"><div class="h"><b>${esc(r.name)}</b><span class="money">+${rs(r.est_margin_week_pkr)}/week</span></div>
+        <small>${esc(r.why)} · about ${r.est_units_week} units/week at ~${rs(r.margin_per_unit_pkr)} margin each</small>
+        <button class="go ${r.on_reorder_list ? "ghost" : ""}" type="button" data-key="${esc(r.key)}">${r.on_reorder_list ? "✓ On my reorder list" : "+ Add to my reorder list"}</button></div>`).join("");
+      $("#rise").innerHTML = p.rising.map((x) => `<div><b>${esc(x.name)}</b><span class="big">▲ ${x.trend_pct}%</span>${spark(x.sparkline, true)}</div>`).join("");
+      $("#rules").innerHTML = p.privacy.map((r) => `<li>${esc(r)}</li>`).join("");
+      $("#opt-tag").textContent = p.you.opted_in ? "you are sharing" : "opt-in";
+      const last = p.you.contributions.slice(-1)[0];
+      $("#shared-note").textContent = last ? `Last shared ${last.week} → ${last.stored}` : "";
+      $("#payload").textContent = JSON.stringify(await api("GET", "/api/pulse/preview"), null, 2);
+    }
+    document.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-key]");
+      if (b) { try { await api("POST", "/api/pulse/reorder", { key: b.dataset.key }); load(); } catch (err) { toast(err.message, "error"); } }
+    });
+    $("#share").onclick = async () => {
+      try {
+        const preview = JSON.parse($("#payload").textContent);
+        const r = await api("POST", "/api/pulse/contribute", { opt_in: true, preview });
+        toast(r.stored.startsWith("s3://") ? `Shared ${r.payload.items.length} product totals to S3` :
+          `Saved ${r.payload.items.length} product totals locally`);
+        await load();
+      }
+      catch (err) { toast(err.message, "error"); }
+    };
+    load().catch((e) => toast(e.message, "error"));
+  })();
+  </script>
+</body>
+</html>

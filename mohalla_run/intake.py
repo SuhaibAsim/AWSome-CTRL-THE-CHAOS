@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 from typing import Optional
 
-from . import INTAKE_CONTRACT_VERSION, outbound, reply_language
+from . import INTAKE_CONTRACT_VERSION, edit_window, outbound, reply_language
 from .ai_parser import AIParser
 from .errors import ValidationError
 from .orders import (create_order, ensure_customer, get_order, help_text, open_order_for, order_view,
@@ -83,6 +83,9 @@ def intake_message(store: Store, message_id: str, customer_id: str, text: str, *
         repetition = reply_language.reports_repetition(text)
         parse = ParseResult(parser="conversation") if language or repetition else parse_text(store, text)
         open_row = None if force_new_order else open_order_for(store, c, customer_id)
+        if (open_row is None and not force_new_order and parse.has_order_content()
+                and edit_window.requests_edit(text)):
+            open_row = edit_window.reopen_for_edit(store, c, customer_id)
         draft_ids = []
         order_id: Optional[int] = None
 

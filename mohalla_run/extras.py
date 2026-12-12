@@ -224,4 +224,10 @@ def routes(store: Store):
         ("GET", r"/api/public/storefront", lambda m, q, b: storefront(store, base(q))),
         ("GET", r"/api/profile/google-draft", lambda m, q, b: google_business_draft(store, base(q))),
         ("GET", r"/api/owner/dashboard", lambda m, q, b: owner_dashboard(store)),
-    ]
+    ] + _addon_routes(store)
+
+
+def _addon_routes(store: Store):
+    """Mohalla Pulse, khata book + reminders, receipts."""
+    from . import insights, khata, receipts
+    return insights.routes(store) + khata.routes(store) + receipts.routes(store)

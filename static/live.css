@@ -293,3 +293,15 @@ dialog pre { margin: 0; padding: .9rem; max-height: 70vh; overflow: auto; font-s
   .pipe { grid-template-columns: repeat(4, 1fr); row-gap: 1rem; }
   .node:nth-child(4)::after { display: none; }
 }
+
+/* voice notes + receipts in the phone */
+.msg.vn { min-width: 230px; }
+.vn-row { display: flex; align-items: center; gap: .45rem; }
+.vn-play { width: 30px; height: 30px; border-radius: 50%; background: #00a884; color: #fff; font-size: .8rem; flex: none; }
+.vn-wave { display: flex; align-items: center; gap: 2px; height: 26px; flex: 1; }
+.vn-wave i { display: block; width: 3px; border-radius: 2px; background: #7fb89f; }
+.vn-dur { font-size: .7rem; color: var(--wa-meta); }
+.vn-tx { font-size: .78rem; color: #3b4a54; margin-top: .3rem; border-top: 1px solid rgba(0,0,0,.07); padding-top: .25rem; font-style: italic; }
+.msg.receipt { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .72rem; line-height: 1.45; background: #fffdf5; }
+.rc-link { display: block; margin-top: .4rem; background: none; color: #027eb5; font: inherit; font-size: .78rem; padding: 0; }
+.cd { color: var(--cc-amber); font-variant-numeric: tabular-nums; }

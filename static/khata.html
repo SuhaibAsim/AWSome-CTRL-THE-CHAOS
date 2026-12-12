@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Khata book · Mohalla Run</title>
+  <link rel="stylesheet" href="/static/live.css">
+  <style>
+    .wrap { max-width: 1150px; margin: 0 auto; padding: 1.1rem 1.2rem 2rem; display: grid; gap: 1rem; }
+    .sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .7rem; }
+    .sum .panel b { display: block; font-size: 1.7rem; font-variant-numeric: tabular-nums; }
+    .sum .panel span { color: var(--cc-muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .5px; }
+    .agebar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: #0c1a1c; border: 1px solid var(--cc-line); margin-top: .5rem; }
+    .agebar div { height: 100%; }
+    .a0 { background: #25d366; } .a1 { background: #f6b445; } .a2 { background: #ff6b6b; }
+    table.book { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
+    table.book th { text-align: left; color: var(--cc-muted); font-size: .7rem; text-transform: uppercase; letter-spacing: .5px; padding: .4rem .35rem; border-bottom: 1px solid var(--cc-line); }
+    table.book td { padding: .55rem .35rem; border-bottom: 1px dashed var(--cc-line); vertical-align: top; }
+    td.r, th.r { text-align: right; }
+    .who b { display: block; } .who small { color: var(--cc-muted); }
+    .badge { font-size: .7rem; font-weight: 800; padding: .12rem .45rem; border-radius: 999px; }
+    .b0 { background: rgba(37,211,102,.15); color: #7cf0b0; } .b1 { background: rgba(246,180,69,.15); color: #ffd58f; } .b2 { background: rgba(255,107,107,.15); color: #ffb3b3; }
+    details summary { cursor: pointer; color: var(--cc-muted); font-size: .78rem; margin-top: .3rem; }
+    .pay { display: flex; gap: .3rem; margin-top: .35rem; }
+    .pay input { width: 90px; background: #0c1a1c; color: var(--cc-ink); border: 1px solid var(--cc-line); border-radius: 8px; padding: .3rem .4rem; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="logo"><div class="mark">📒</div><div><h1>Khata book</h1><small>Who owes how much, since when - with polite, owner-approved reminders</small></div></div>
+    <span class="badge-syn">Staff only · synthetic data</span>
+    <div class="top-actions" style="margin-left:auto">
+      <a class="pill-btn" href="/static/live.html">← Live demo</a><a class="pill-btn" href="/static/pulse.html">📈 Pulse</a>
+      <button class="pill-btn" id="sample" type="button">+ Load sample khata history (demo)</button>
+    </div>
+  </header>
+  <div class="wrap">
+    <div class="sum" id="sum"></div>
+    <section class="panel"><h2>Customers <span class="tag" id="rule">max 1 reminder per customer per 24 h · every reminder needs your approval</span></h2>
+      <div class="act-foot" style="margin:0 0 .6rem"><button class="go amber" id="remind-all" type="button">🔔 Draft reminders for everyone 7+ days overdue</button>
+        <a class="pill-btn" href="/#shop" target="_blank">Approve drafts in the shop queue ↗</a></div>
+      <div id="book"></div></section>
+  </div>
+  <div id="toast" role="status"></div>
+  <script>
+  (() => {
+    const $ = (s) => document.querySelector(s);
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const rs = (n) => "Rs " + Number(n || 0).toLocaleString("en-US");
+    const day = (iso) => iso ? new Date(iso).toLocaleDateString([], { day: "numeric", month: "short" }) : "-";
+    const toast = (m, k = "") => { const t = $("#toast"); t.textContent = m; t.className = "show " + k; setTimeout(() => t.className = "", 4200); };
+    const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "" + Math.random());
+    async function api(method, path, body) {
+      const r = await fetch(path, { method, headers: body ? {"Content-Type": "application/json"} : {}, body: body ? JSON.stringify(body) : undefined });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error || r.statusText); return d;
+    }
+    async function load() {
+      const k = await api("GET", "/api/khata");
+      const a = k.aging_totals, tot = Object.values(a).reduce((x, y) => x + y, 0) || 1;
+      $("#sum").innerHTML = `<div class="panel"><span>Total receivable</span><b>${rs(k.receivable_pkr)}</b>
+          <div class="agebar"><div class="a0" style="width:${100 * a["0-7 days"] / tot}%"></div><div class="a1" style="width:${100 * a["8-30 days"] / tot}%"></div><div class="a2" style="width:${100 * a["31+ days"] / tot}%"></div></div></div>
+        <div class="panel"><span>Customers owing</span><b>${k.customers_owing}</b></div>
+        <div class="panel"><span>0-7 days</span><b style="color:#7cf0b0">${rs(a["0-7 days"])}</b></div>
+        <div class="panel"><span>8-30 days</span><b style="color:#ffd58f">${rs(a["8-30 days"])}</b></div>
+        <div class="panel"><span>31+ days</span><b style="color:#ffb3b3">${rs(a["31+ days"])}</b></div>`;
+      $("#book").innerHTML = k.customers.length ? `<table class="book"><thead><tr><th>Customer</th><th class="r">Owes</th><th>Oldest unpaid</th><th>Last payment</th><th>Reminder</th><th></th></tr></thead><tbody>
+        ${k.customers.map((c) => { const b = c.days_outstanding > 30 ? 2 : c.days_outstanding > 7 ? 1 : 0; return `<tr>
+          <td class="who"><b>${esc(c.customer_name)}</b><details><summary>${c.entries.length} entries</summary>
+            ${c.entries.map((e) => `<div class="pipe-note">${day(e.created_at)} · ${esc(e.note || e.kind)} · <b>${e.amount_pkr > 0 ? "+" : "−"}${rs(Math.abs(e.amount_pkr))}</b> → ${rs(e.running_balance_pkr)}</div>`).join("")}</details></td>
+          <td class="r"><b style="font-size:1.05rem">${rs(c.balance_pkr)}</b></td>
+          <td>${c.balance_pkr > 0 ? `${day(c.oldest_unpaid_at)} <span class="badge b${b}">${c.days_outstanding} days</span>` : "-"}</td>
+          <td>${day(c.last_payment_at)}</td>
+          <td>${c.last_reminder_at ? "sent " + day(c.last_reminder_at) : "-"}${c.next_reminder_at ? `<div class="pipe-note">next after ${esc(c.next_reminder_at.replace("T", " "))}</div>` : ""}</td>
+          <td class="r">${c.balance_pkr > 0 ? `<button class="go ${c.can_remind ? "" : "ghost"}" type="button" data-remind="${esc(c.customer_id)}" ${c.can_remind ? "" : "disabled"}>🔔 Remind</button>
+            <div class="pay"><input type="number" min="1" placeholder="Rs" data-amt="${esc(c.customer_id)}"><button class="go ghost" type="button" data-pay="${esc(c.customer_id)}">Paid</button></div>` : "✓ settled"}</td></tr>`; }).join("")}</tbody></table>`
+        : `<div class="empty-cc">No udhaar yet. Approved udhaar appears here when an order is delivered, or load the sample history.</div>`;
+    }
+    document.addEventListener("click", async (e) => {
+      const r = e.target.closest("[data-remind]"), p = e.target.closest("[data-pay]");
+      try {
+        if (r) { await api("POST", "/api/khata/remind", { customer_id: r.dataset.remind }); toast("🔔 Reminder drafted - approve it in the shop queue before it is sent"); load(); }
+        if (p) { const v = Number(document.querySelector(`[data-amt="${CSS.escape(p.dataset.pay)}"]`).value);
+          const res = await api("POST", "/api/ledger/repayments", { customer_id: p.dataset.pay, amount_pkr: v, note: "Payment at counter", idempotency_key: uid() });
+          toast(`💸 Payment recorded - balance ${rs(res.balance_pkr)}`); load(); }
+      } catch (err) { toast(err.message, "error"); }
+    });
+    $("#remind-all").onclick = async () => { try { const r = await api("POST", "/api/khata/remind-overdue", { min_days: 7 });
+      toast(`🔔 ${r.drafts_created} reminder draft(s) created${r.skipped.length ? `, ${r.skipped.length} skipped (reminded in the last 24 h)` : ""} - approve them before they go out`); load(); } catch (err) { toast(err.message, "error"); } };
+    $("#sample").onclick = async () => { try { const r = await api("POST", "/api/demo/khata-history"); toast(r.added ? `Loaded ${r.added} synthetic entries` : "Sample history already loaded"); load(); } catch (err) { toast(err.message, "error"); } };
+    load().catch((e) => toast(e.message, "error")); setInterval(load, 5000);
+  })();
+  </script>
+</body>
+</html>

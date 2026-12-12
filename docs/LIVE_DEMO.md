@@ -25,3 +25,15 @@ What's real versus demo-only: the phone on this page is a simulator that calls t
 contract as the signed WhatsApp webhook (`python -m mohalla_run.whatsapp`). Sending approved replies to
 real WhatsApp numbers still needs the outbound sender (`GET /api/outbound/pending` → Cloud API →
 `POST /api/outbound/<id>/sent`).
+
+## Extra screens (open in new tabs from the live page's top bar)
+
+| Screen | URL | One-line pitch |
+|--------|-----|----------------|
+| Mohalla Pulse | `/static/pulse.html` | "Each shop opts in to share anonymous weekly totals. Together they show the whole neighbourhood's trends, and which bestsellers *you* don't stock yet." The owner sees the exact JSON before sharing. Items appear only when at least 5 shops sell them. The network data is synthetic. |
+| Khata book | `/static/khata.html` | Who owes how much, ageing (0-7 / 8-30 / 31+ days), and polite reminders: owner-approved, at most 1 per customer per 24 h. Use **Load sample khata history** for realistic ageing. |
+| Receipt | `/static/receipt.html?order=1` | Itemised receipt with a verify code after delivery, also sent as a WhatsApp draft. |
+
+Also on the live page:
+* **Edit window:** for 10 minutes after confirmation, a customer message like "aur 1 darjan anday bhi" re-opens the order. Stock is released, and udhaar goes back to the owner for approval of the new amount. The owner then confirms again.
+* **Voice note:** tap the mic, speak the order in Urdu, then tap again. A WhatsApp-style voice-note bubble appears with its transcript, which goes through the same parser. This needs Chrome and internet, so test it on the venue laptop before relying on it.
