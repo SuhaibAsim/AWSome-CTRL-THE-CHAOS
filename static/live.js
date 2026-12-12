@@ -429,9 +429,24 @@
     if (cust && cust.balance_pkr > 0) {
       acts.push({ ic: "💸", title: `Repayment · balance ${rs(cust.balance_pkr)}`, sub: "Partial payments allowed; the running balance updates",
         btns: [{ label: `+ ${rs(Math.min(200, cust.balance_pkr))} received`, a: "repay", amount: Math.min(200, cust.balance_pkr) },
-          { label: "🔔 Send reminder", a: "remind", cls: "ghost" }] });
+          { label: "Send reminder", a: "remind", cls: "ghost" }] });
     }
     const list = acts.slice(0, 7);
+    // Keep the current demo's controls in place and append actionable orders from other phones.
+    (S.shop.orders || []).filter((x) => x.customer_id !== S.cust && String(x.customer_id).startsWith("demo:phone-") && ((x.credit_status === "requested"
+      && ["needs_clarification", "pending_review"].includes(x.status)) || (x.status === "pending_review" && x.ready_to_confirm)))
+      .sort((a, b) => b.order_id - a.order_id).slice(0, 3).forEach((x) => {
+        const who = x.customer_name || String(x.customer_id).replace("demo:", "");
+        const chat = { label: "Open chat", a: "open", id: x.customer_id, cls: "ghost" };
+        if (x.credit_status === "requested") {
+          list.push({ ic: "🤝", title: `Udhaar request · ${rs(x.subtotal_pkr)} · ${who}`, sub: `Phone order #${x.order_id}: the customer wants to pay later.`,
+            btns: [{ label: "Approve udhaar", a: "credit", id: x.order_id, d: "approve", cls: "amber" },
+              { label: "Decline → cash", a: "credit", id: x.order_id, d: "decline", cls: "ghost" }, chat] });
+        } else {
+          list.push({ ic: "📦", title: `Confirm order #${x.order_id} · ${who}`, sub: `Phone order · items ${rs(x.subtotal_pkr)} · ${x.delivery_mode || ""} delivery`,
+            btns: [{ label: "Confirm", a: "confirm", id: x.order_id }, chat] });
+        }
+      });
     const nextIdx = list.findIndex((x) => x.btns);
     paint("#acts", [list, S.boot.riders], () => {
       if (!list.length) return `<div class="empty-cc">${o ? "All caught up ✓" : "Waiting for the first WhatsApp order…"}</div>`;
@@ -439,7 +454,7 @@
         <div class="tx"><b>${esc(x.title)}${x.timer ? ` · <span class="cd" data-from="${esc(x.timer)}"></span>` : ""}</b><small>${esc(x.sub || "")}</small></div>
         <div class="bt">${x.wait ? `<span class="waiting"><span class="spinner"></span></span>` : ""}
           ${x.rider ? `<select data-rider-for="${esc(x.rider)}">${S.boot.riders.map((r) => `<option value="${esc(r.rider_id)}"${S.riderSel[x.rider] === r.rider_id ? " selected" : ""}>${esc(r.name.split(" (")[0])}</option>`).join("")}</select>` : ""}
-          ${(x.btns || []).map((b) => `<button class="go ${b.cls || ""}" type="button" data-a="${b.a}" data-id="${b.id || ""}" data-d="${b.d || ""}"
+          ${(x.btns || []).map((b) => `<button class="go ${b.cls || ""}" type="button" data-a="${b.a}" data-id="${esc(String(b.id || ""))}" data-d="${b.d || ""}"
             data-orders="${b.orders || ""}" data-pid="${esc(b.pid || "")}" data-rider="${esc(b.rider || "")}" data-amount="${b.amount || ""}">${esc(b.label)}</button>`).join("")}
         </div></div>`).join("");
     });
@@ -613,6 +628,15 @@
         api("GET", "/api/inbox/" + encodeURIComponent(S.cust)), api("GET", "/api/shop"), api("GET", "/api/ledger"),
         api("GET", "/api/payproof").catch(() => S.proofs)]);
       S.thread = thread; S.shop = shop; S.ledger = ledger; S.proofs = proofs || S.proofs;
+      const phoneOrders = (shop.orders || []).filter((x) => String(x.customer_id).startsWith("demo:phone-"));
+      const phoneKey = phoneOrders.map((x) => x.order_id).join(",");
+      if (S.phoneKey !== undefined && phoneKey !== S.phoneKey && !ON_PHONE) {
+        const known = S.phoneKey.split(",");
+        const fresh = phoneOrders.find((x) => !known.includes(String(x.order_id)));
+        if (fresh) { toast(`New order from a phone · ${fresh.customer_name || "customer"}`); pop(880); }
+        fillCustomers();
+      }
+      S.phoneKey = phoneKey;
       render();
     } catch (e) {
       console.error(e);
@@ -662,6 +686,7 @@
         case "credit": await act(() => api("POST", `/api/orders/${id}/credit`, { decision: b.dataset.d }),
           b.dataset.d === "approve" ? "🤝 Udhaar approved explicitly by the owner" : "Udhaar declined → cash on delivery"); break;
         case "confirm": await act(() => api("POST", `/api/orders/${id}/confirm`), "📦 Confirmed · stock reserved"); break;
+        case "open": S.cust = id; fillCustomers(); S.first = true; S.sig = {}; S.last = null; $("#replay").disabled = true; await tick(); break;
         case "seed": await act(() => api("POST", "/api/demo/seed-neighbors", { order_id: Number(id) }),
           (r) => r.added_order_ids.length ? "🏘️ 2 neighbours joined the same slot (synthetic, via the same intake)" : "Neighbours already in this slot"); break;
         case "run": {
@@ -733,6 +758,10 @@
 
   function fillCustomers() {
     const custs = S.boot.customers.slice();
+    ((S.shop && S.shop.orders) || []).forEach((o) => {
+      if (String(o.customer_id).startsWith("demo:phone-") && !custs.some((c) => c.customer_id === o.customer_id))
+        custs.push({ customer_id: o.customer_id, display_name: o.customer_name || o.customer_id.replace("demo:", "") });
+    });
     if (!custs.some((c) => c.customer_id === S.cust)) custs.push({ customer_id: S.cust, display_name: S.cust.replace("demo:", "") + " (new)" });
     $("#cust").innerHTML = custs.map((c) => `<option value="${esc(c.customer_id)}"${c.customer_id === S.cust ? " selected" : ""}>${esc(c.display_name)}</option>`).join("");
   }
